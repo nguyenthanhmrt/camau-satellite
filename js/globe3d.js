@@ -30,6 +30,63 @@ const SATELLITE_3D_STYLE = {
   ]
 };
 
+/* Chế độ 3D Lai: Ảnh vệ tinh HD + Khối nhà 3D bán trong suốt từ OpenFreeMap vector tiles */
+const HYBRID_3D_STYLE = {
+  version: 8,
+  sources: {
+    esriSat: {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+      ],
+      tileSize: 256,
+      maxzoom: 18,
+      attribution: "Hybrid 3D · Esri + OpenFreeMap"
+    },
+    esriLabels: {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+      ],
+      tileSize: 256,
+      maxzoom: 18
+    },
+    openmaptiles: {
+      type: "vector",
+      url: "https://tiles.openfreemap.org/planet"
+    }
+  },
+  layers: [
+    { id: "esri-sat-layer", type: "raster", source: "esriSat" },
+    {
+      id: "esri-labels-layer",
+      type: "raster",
+      source: "esriLabels",
+      paint: { "raster-opacity": 0.85 }
+    },
+    {
+      id: "hybrid-3d-buildings",
+      type: "fill-extrusion",
+      source: "openmaptiles",
+      "source-layer": "building",
+      minzoom: 13.5,
+      paint: {
+        "fill-extrusion-color": [
+          "interpolate",
+          ["linear"],
+          ["coalesce", ["get", "render_height"], 10],
+          0, "#38bdf8",
+          18, "#60a5fa",
+          40, "#c084fc"
+        ],
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], 10],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+        "fill-extrusion-opacity": 0.62
+      }
+    }
+  ]
+};
+
 const BUILDINGS_3D_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 
 export class Satellite3DController {
@@ -39,7 +96,8 @@ export class Satellite3DController {
     this.callbacks = callbacks;
     this.map = null;
     this.active = false;
-    this.styleMode = "satellite";
+    this.styleMode = "hybrid3d"; // satellite | hybrid3d | buildings
+    this.solarHour = 10; // 5..22
     this.webglSupported = true;
     this.orbiting = false;
     this.orbitRaf = null;
@@ -48,6 +106,12 @@ export class Satellite3DController {
     this.poiMarkers = [];
     this.crmMarkers = [];
     this.pendingRouteLatLng = null;
+  }
+
+  _resolveStyle(mode) {
+    if (mode === "buildings") return BUILDINGS_3D_STYLE_URL;
+    if (mode === "hybrid3d") return HYBRID_3D_STYLE;
+    return SATELLITE_3D_STYLE;
   }
 
   ensureInit(center, zoom) {
@@ -59,10 +123,10 @@ export class Satellite3DController {
     try {
       this.map = new window.maplibregl.Map({
         container: this.containerId,
-        style: this.styleMode === "buildings" ? BUILDINGS_3D_STYLE_URL : SATELLITE_3D_STYLE,
+        style: this._resolveStyle(this.styleMode),
         center: [center.lng, center.lat],
         zoom: Math.max(8, zoom - 1),
-        pitch: 56,
+        pitch: 58,
         bearing: -18,
         maxPitch: 68,
         attributionControl: true
@@ -72,6 +136,7 @@ export class Satellite3DController {
       this.map.on("rotate", () => this.emitCamera());
       this.map.on("pitch", () => this.emitCamera());
       this.map.on("style.load", () => {
+        this.applySolarLighting(this.solarHour);
         if (this.pendingRouteLatLng) this._applyRouteLayer(this.pendingRouteLatLng);
       });
       this.map.on("dragstart", () => {
@@ -97,8 +162,9 @@ export class Satellite3DController {
     this.map.jumpTo({
       center: [center.lng, center.lat],
       zoom: Math.max(8, zoom - 1),
-      pitch: 56
+      pitch: 58
     });
+    this.applySolarLighting(this.solarHour);
     this.emitCamera();
     return true;
   }
@@ -120,16 +186,65 @@ export class Satellite3DController {
   }
 
   setStyleMode(mode) {
-    if (mode !== "satellite" && mode !== "buildings") return;
+    if (!["satellite", "hybrid3d", "buildings"].includes(mode)) return;
     if (this.styleMode === mode) return;
     this.styleMode = mode;
     if (!this.map) return;
 
-    const targetStyle = mode === "buildings" ? BUILDINGS_3D_STYLE_URL : SATELLITE_3D_STYLE;
-    this.map.setStyle(targetStyle);
-    if (mode === "buildings" && this.map.getZoom() < 14.5) {
+    this.map.setStyle(this._resolveStyle(mode));
+    if ((mode === "buildings" || mode === "hybrid3d") && this.map.getZoom() < 14.5) {
       this.map.easeTo({ zoom: 15.2, pitch: 60, duration: 900 });
     }
+  }
+
+  /* Ánh sáng Mặt trời theo giờ (5h Bình minh -> 12h Trưa -> 17h Hoàng hôn -> 21h Đêm) */
+  applySolarLighting(hour) {
+    this.solarHour = hour;
+    if (!this.map || !this.map.isStyleLoaded()) return;
+
+    let lightColor = "#ffffff";
+    let intensity = 0.55;
+    let azimuth = 115;
+    let polar = 45;
+    let satBright = 1.0;
+
+    if (hour <= 7) {
+      lightColor = "#fdba74";
+      intensity = 0.65;
+      azimuth = 85;
+      polar = 70;
+      satBright = 0.88;
+    } else if (hour <= 15) {
+      lightColor = "#f8fafc";
+      intensity = 0.52;
+      azimuth = 110 + (hour - 8) * 18;
+      polar = 26;
+      satBright = 1.0;
+    } else if (hour <= 18) {
+      lightColor = "#fb7185";
+      intensity = 0.72;
+      azimuth = 265;
+      polar = 72;
+      satBright = 0.82;
+    } else {
+      lightColor = "#38bdf8";
+      intensity = 0.85;
+      azimuth = 310;
+      polar = 60;
+      satBright = 0.54;
+    }
+
+    try {
+      this.map.setLight({
+        anchor: "viewport",
+        color: lightColor,
+        intensity,
+        position: [1.5, azimuth, polar]
+      });
+      if (this.map.getLayer("esri-sat-layer")) {
+        this.map.setPaintProperty("esri-sat-layer", "raster-brightness-max", satBright);
+      }
+    } catch {}
   }
 
   setRouteLine(coordsLatLng) {
@@ -156,23 +271,10 @@ export class Satellite3DController {
       }
     };
     const src = this.map.getSource("crm-route-src");
-    if (src) {
-      src.setData(geojson);
-      return;
-    }
+    if (src) { src.setData(geojson); return; }
     this.map.addSource("crm-route-src", { type: "geojson", data: geojson });
-    this.map.addLayer({
-      id: "crm-route-glow",
-      type: "line",
-      source: "crm-route-src",
-      paint: { "line-color": "#fb7185", "line-width": 9, "line-opacity": 0.35 }
-    });
-    this.map.addLayer({
-      id: "crm-route-line",
-      type: "line",
-      source: "crm-route-src",
-      paint: { "line-color": "#f43f5e", "line-width": 4, "line-opacity": 0.95 }
-    });
+    this.map.addLayer({ id: "crm-route-glow", type: "line", source: "crm-route-src", paint: { "line-color": "#fb7185", "line-width": 9, "line-opacity": 0.35 } });
+    this.map.addLayer({ id: "crm-route-line", type: "line", source: "crm-route-src", paint: { "line-color": "#f43f5e", "line-width": 4, "line-opacity": 0.95 } });
   }
 
   syncMarkers(places, activeId, onSelect) {
@@ -234,21 +336,12 @@ export class Satellite3DController {
   }
 
   setMarkersVisible(visible) {
-    this.markers.forEach((m) => {
-      const el = m.getElement();
-      if (el) el.style.display = visible ? "flex" : "none";
-    });
+    this.markers.forEach((m) => { const el = m.getElement(); if (el) el.style.display = visible ? "flex" : "none"; });
   }
 
   flyTo(lat, lng, leafletZoom, pitch = 58, bearing = null) {
     if (!this.map || !this.active) return;
-    const opts = {
-      center: [lng, lat],
-      zoom: Math.max(9, (leafletZoom || 16) - 1),
-      pitch,
-      duration: 1350,
-      essential: true
-    };
+    const opts = { center: [lng, lat], zoom: Math.max(9, (leafletZoom || 16) - 1), pitch, duration: 1350, essential: true };
     if (typeof bearing === "number") opts.bearing = bearing;
     this.map.flyTo(opts);
   }
@@ -256,16 +349,8 @@ export class Satellite3DController {
   flyToAndOrbit(lat, lng, leafletZoom = 18) {
     if (!this.map || !this.active) return;
     this.stopOrbit();
-    this.map.flyTo({
-      center: [lng, lat],
-      zoom: Math.max(15.2, leafletZoom - 1),
-      pitch: 62,
-      duration: 1350,
-      essential: true
-    });
-    this.map.once("moveend", () => {
-      if (this.active) this.startOrbit();
-    });
+    this.map.flyTo({ center: [lng, lat], zoom: Math.max(15.2, leafletZoom - 1), pitch: 62, duration: 1350, essential: true });
+    this.map.once("moveend", () => { if (this.active) this.startOrbit(); });
   }
 
   zoomIn() { if (this.map) this.map.zoomIn({ duration: 280 }); }
@@ -279,10 +364,7 @@ export class Satellite3DController {
     return { lat: c.lat, lng: c.lng };
   }
 
-  getZoomAsLeaflet() {
-    if (!this.map) return 14;
-    return Math.round(this.map.getZoom() + 1);
-  }
+  getZoomAsLeaflet() { return this.map ? Math.round(this.map.getZoom() + 1) : 14; }
 
   startOrbit() {
     if (!this.map || !this.active || this.orbiting) return;
@@ -292,8 +374,7 @@ export class Satellite3DController {
       if (!this.orbiting || !this.map) return;
       const dt = Math.min(0.1, (now - this.lastFrameTime) / 1000);
       this.lastFrameTime = now;
-      const nextBearing = (this.map.getBearing() + dt * 15) % 360;
-      this.map.setBearing(nextBearing);
+      this.map.setBearing((this.map.getBearing() + dt * 15) % 360);
       this.orbitRaf = requestAnimationFrame(tick);
     };
     this.orbitRaf = requestAnimationFrame(tick);
@@ -307,20 +388,14 @@ export class Satellite3DController {
     if (this.callbacks.onOrbitChange) this.callbacks.onOrbitChange(false);
   }
 
-  toggleOrbit() {
-    if (this.orbiting) this.stopOrbit();
-    else this.startOrbit();
-  }
+  toggleOrbit() { if (this.orbiting) this.stopOrbit(); else this.startOrbit(); }
 
   emitCamera() {
     if (!this.map || !this.callbacks.onCameraChange) return;
     const c = this.map.getCenter();
     this.callbacks.onCameraChange({
-      lat: c.lat,
-      lng: c.lng,
-      zoom: Math.round(this.map.getZoom() + 1),
-      pitch: Math.round(this.map.getPitch()),
-      bearing: Math.round(this.map.getBearing())
+      lat: c.lat, lng: c.lng, zoom: Math.round(this.map.getZoom() + 1),
+      pitch: Math.round(this.map.getPitch()), bearing: Math.round(this.map.getBearing())
     });
   }
 }
