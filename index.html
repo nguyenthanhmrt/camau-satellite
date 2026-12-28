@@ -143,7 +143,7 @@
       <div class="quick-tools-row" id="quickToolsRow">
         <button id="btnNav" class="tool-chip nav-chip" type="button">🧭 Chỉ đường</button>
         <button id="btnCivic" class="tool-chip civic-chip" type="button">🏛 Cơ quan<span id="civicCountBadge"></span></button>
-        <button id="btnWardBounds" class="tool-chip" type="button">🗺 9 Phường (2025)</button>
+        <button id="btnWardBounds" class="tool-chip" type="button">🗺 64 Xã/Phường</button>
         <button id="btnCrm" class="tool-chip crm-chip" type="button">
           <span id="crmLockIcon">👥</span> Khách (<span id="crmCountBadge">0</span>)
           <span id="crmDuePill" class="due-pill hidden">⏰ 0</span>
@@ -215,6 +215,26 @@
         <button id="btnCivicScanOsm" type="button" class="mini-btn dir-link">🔄 Quét thêm OSM</button>
       </div>
       <div id="civicNearbyList" class="crm-list sm-list"></div>
+    </section>
+
+    <!-- Bảng Tra cứu 64 Xã, Phường Tỉnh Cà Mau mới (NQ 1655/NQ-UBTVQH15) -->
+    <section id="units64Panel" class="floating-panel civic-panel hidden" aria-label="Tra cứu 64 xã phường tỉnh Cà Mau mới">
+      <div class="panel-header">
+        <h2>🗺 64 Xã, Phường Cà Mau Mới</h2>
+        <button type="button" id="btnCloseUnits64" class="ghost-icon sm" aria-label="Đóng">✕</button>
+      </div>
+      <p class="backup-hint">Theo NQ 1655/NQ-UBTVQH15 (16/6/2025): 09 phường + 55 xã (gồm Xã Hồ Thị Kỷ giữ nguyên). Gõ tên xã/phường/thị trấn cũ hoặc mới để tra cứu:</p>
+      <input id="units64SearchInput" class="crm-input" type="search" placeholder="Tìm tên mới hoặc cũ (VD: Hộ Phòng, Sông Đốc, P.5…)" autocomplete="off" />
+      <div class="seg-tabs modal-tabs" style="margin-top:8px">
+        <button type="button" class="seg-btn active" data-u64-filter="all">Tất cả (64)</button>
+        <button type="button" class="seg-btn" data-u64-filter="phuong">09 Phường</button>
+        <button type="button" class="seg-btn" data-u64-filter="xa">55 Xã</button>
+      </div>
+      <div class="strip-actions top-mini">
+        <button id="btnToggleWardLayerPanel" type="button" class="mini-btn accent">🗺 Bật/tắt ranh giới & mốc trên bản đồ</button>
+        <button id="btnFitAllCaMau" type="button" class="mini-btn">🔭 Xem toàn tỉnh</button>
+      </div>
+      <div id="units64List" class="crm-list sm-list"></div>
     </section>
 
     <!-- Bảng Quản lý Khách hàng & GIS Thị trường v6 -->
@@ -521,7 +541,7 @@
         <label class="toggle-item"><input type="checkbox" id="chkZones" checked /><span>Địa bàn bán hàng</span></label>
         <label class="toggle-item"><input type="checkbox" id="chkHeatmap" /><span>Bản đồ nhiệt</span></label>
         <label class="toggle-item"><input type="checkbox" id="chkCrosshair" checked /><span>Tâm tọa độ</span></label>
-        <label class="toggle-item"><input type="checkbox" id="chkWardBounds" /><span>Ranh giới 9 Phường (2025)</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkWardBounds" /><span>Ranh giới & mốc 64 Xã/Phường</span></label>
         <label class="toggle-item"><input type="checkbox" id="chkCorridors" /><span>Tuyến huyết mạch</span></label>
       </div>
     </section>

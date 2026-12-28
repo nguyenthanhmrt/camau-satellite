@@ -71,7 +71,7 @@ import {
   minDistanceToRouteMeters,
   speakVi
 } from "./navigation.js";
-import { MERGED_WARDS, PROVINCE_MERGED_INFO } from "./merged-admin.js";
+import { MERGED_UNITS_64, MERGED_WARDS, PROVINCE_MERGED_INFO } from "./merged-admin.js";
 
 const STORAGE_KEYS = {
   basemap: "camau_sat_basemap_v4",
@@ -96,6 +96,7 @@ const state = {
   showHeatmap: false,
   showCrosshair: true,
   showWardBounds: false,
+  units64Filter: "all",
   showCorridors: false,
   activeLandmarkId: "overview",
   cleanView: false,
@@ -312,6 +313,12 @@ const el = {
   btnPoi: document.getElementById("btnPoi"),
   btnSwipe: document.getElementById("btnSwipe"),
   btnWardBounds: document.getElementById("btnWardBounds"),
+  units64Panel: document.getElementById("units64Panel"),
+  btnCloseUnits64: document.getElementById("btnCloseUnits64"),
+  units64SearchInput: document.getElementById("units64SearchInput"),
+  btnToggleWardLayerPanel: document.getElementById("btnToggleWardLayerPanel"),
+  btnFitAllCaMau: document.getElementById("btnFitAllCaMau"),
+  units64List: document.getElementById("units64List"),
   btnCorridors: document.getElementById("btnCorridors"),
   btnShare: document.getElementById("btnShare"),
   btnPinCenter: document.getElementById("btnPinCenter"),
@@ -2059,7 +2066,7 @@ function wardToPlace(w) {
     id: `ward_${w.id}`,
     icon: "🗺️",
     shortName: w.name,
-    name: `${w.name} (Sau sáp nhập 2025)`,
+    name: `${w.name} (Sau sáp nhập)`,
     tag: `${w.areaGroup.toUpperCase()} · ${PROVINCE_MERGED_INFO.resolution}`,
     lat: w.lat,
     lng: w.lng,
@@ -2069,7 +2076,25 @@ function wardToPlace(w) {
   };
 }
 
+function unit64ToPlace(u) {
+  const wardMatch = MERGED_WARDS.find((w) => w.name === u.name);
+  if (wardMatch) return wardToPlace(wardMatch);
+  return {
+    id: `u64_${u.no}`,
+    icon: u.type === "phuong" ? "🏙️" : "🌾",
+    shortName: u.name,
+    name: `${u.name} (#${u.no}/64)`,
+    tag: `${u.type === "phuong" ? "PHƯỜNG MỚI" : "XÃ MỚI"} · NQ 1655/NQ-UBTVQH15`,
+    lat: u.lat,
+    lng: u.lng,
+    zoom: 13,
+    closeZoom: 15,
+    desc: u.no === 64 ? u.detail : `Sáp nhập từ: ${u.detail}. (Đơn vị hành chính cấp xã thuộc Tỉnh Cà Mau mới theo NQ 1655/NQ-UBTVQH15).`
+  };
+}
+
 function buildWardBounds() {
+  // 1. Vẽ polygon ranh giới 09 Phường mới
   MERGED_WARDS.forEach((w) => {
     const poly = L.polygon(w.coords, {
       color: w.color,
@@ -2087,7 +2112,7 @@ function buildWardBounds() {
       focusPlace(wardToPlace(w), true);
     });
     L.circleMarker([w.lat, w.lng], {
-      radius: 4.5,
+      radius: 5,
       color: "#fff",
       weight: 1.5,
       fillColor: w.color,
@@ -2097,20 +2122,79 @@ function buildWardBounds() {
       .on("click", () => focusPlace(wardToPlace(w), true))
       .addTo(wardBoundsLayer);
   });
+
+  // 2. Vẽ mốc trung tâm toàn bộ 55 Xã mới (gồm Xã Hồ Thị Kỷ giữ nguyên)
+  MERGED_UNITS_64.filter((u) => u.type === "xa").forEach((u) => {
+    L.circleMarker([u.lat, u.lng], {
+      radius: 5,
+      color: "#0f172a",
+      weight: 1.5,
+      fillColor: u.no === 64 ? "#facc15" : "#22d3ee",
+      fillOpacity: 0.92
+    })
+      .bindTooltip(`<strong>${u.name}</strong><br/><small>${u.detail.slice(0, 95)}${u.detail.length > 95 ? "…" : ""}</small>`, {
+        direction: "top",
+        offset: [0, -5],
+        className: "corridor-label"
+      })
+      .on("click", () => {
+        if (state.measureActive || state.pickingForCrm || state.drawingZone) return;
+        focusPlace(unit64ToPlace(u), true);
+      })
+      .addTo(wardBoundsLayer);
+  });
 }
 
 function toggleWardBounds(force) {
   const next = typeof force === "boolean" ? force : !state.showWardBounds;
   state.showWardBounds = next;
-  el.btnWardBounds.classList.toggle("active", next);
+  el.btnWardBounds.classList.toggle("active", next || !el.units64Panel.classList.contains("hidden"));
   el.chkWardBounds.checked = next;
+  el.btnToggleWardLayerPanel.textContent = next ? "✅ Đang hiện 64 Xã/Phường (Bấm để tắt)" : "🗺 Hiện 64 Xã/Phường trên bản đồ";
   if (next) {
     wardBoundsLayer.addTo(map);
     if (state.is3D) toggle3D(false);
-    showToast("Đã bật ranh giới 09 Phường mới Tỉnh Cà Mau (sau 01/07/2025) — Chạm từng phường để xem chi tiết!", 3600);
+    showToast("Đã bật ranh giới 09 Phường & mốc 55 Xã Tỉnh Cà Mau mới (NQ 1655)", 3200);
   } else {
     map.removeLayer(wardBoundsLayer);
   }
+}
+
+function renderUnits64List() {
+  const q = el.units64SearchInput.value.trim().toLowerCase();
+  const list = MERGED_UNITS_64.filter((u) => {
+    if (state.units64Filter !== "all" && u.type !== state.units64Filter) return false;
+    if (!q) return true;
+    return u.name.toLowerCase().includes(q) || u.detail.toLowerCase().includes(q) || String(u.no) === q;
+  });
+  el.units64List.innerHTML = "";
+  if (!list.length) {
+    el.units64List.innerHTML = '<p class="backup-hint">Không tìm thấy xã/phường khớp từ khóa này.</p>';
+    return;
+  }
+  list.forEach((u) => {
+    const row = document.createElement("div");
+    row.className = "crm-item";
+    row.innerHTML = `
+      <button type="button" class="crm-item-main">
+        <strong>${u.type === "phuong" ? "🏙️" : "🌾"} ${u.no}. ${u.name}</strong>
+        <span>${u.detail}</span>
+      </button>
+      <div class="crm-item-btns">
+        <button type="button" class="ghost-icon sm" data-uact="nav" title="Chỉ đường tới đây">🧭</button>
+      </div>
+    `;
+    row.querySelector(".crm-item-main").addEventListener("click", () => {
+      closePanels();
+      if (!state.showWardBounds) toggleWardBounds(true);
+      focusPlace(unit64ToPlace(u), true);
+    });
+    row.querySelector('[data-uact="nav"]').addEventListener("click", () => {
+      closePanels();
+      navigateDirectlyTo(unit64ToPlace(u));
+    });
+    el.units64List.appendChild(row);
+  });
 }
 
 function buildCorridors() {
@@ -2344,7 +2428,7 @@ async function handleSearch(ev) {
   ev.preventDefault();
   const q = el.searchInput.value.trim(); if (!q) { renderSearchSuggestions(""); return; }
   const normalized = q.toLowerCase();
-  const wardHits = MERGED_WARDS.filter((w) => w.name.toLowerCase().includes(normalized) || w.mergedFrom.toLowerCase().includes(normalized)).map(wardToPlace);
+  const unit64Hits = MERGED_UNITS_64.filter((u) => u.name.toLowerCase().includes(normalized) || u.detail.toLowerCase().includes(normalized)).map(unit64ToPlace);
   const crmHits = state.crmUnlocked ? state.customers.filter((c) => c.name.toLowerCase().includes(normalized) || (c.phone || "").toLowerCase().includes(normalized) || (c.address || "").toLowerCase().includes(normalized)).map(customerToPlace) : [];
   const civicHits = getAllCivicPlaces().filter((p) => p.name.toLowerCase().includes(normalized) || (p.address || "").toLowerCase().includes(normalized) || (p.desc || "").toLowerCase().includes(normalized)).map(civicToPlace);
   const localHits = getAllPlaces().filter((p) => p.name.toLowerCase().includes(normalized) || (p.shortName || "").toLowerCase().includes(normalized));
@@ -2354,7 +2438,7 @@ async function handleSearch(ev) {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=vn&viewbox=104.65,9.65,105.90,8.50&q=${encodeURIComponent(q + " Cà Mau")}`, { headers: { "Accept-Language": "vi" } });
     if (res.ok) remoteHits = (await res.json()).map((item, idx) => ({ id: `osm_${idx}_${item.place_id}`, icon: "🔎", name: item.display_name.split(",")[0], tag: "KẾT QUẢ TÌM KIẾM", lat: parseFloat(item.lat), lng: parseFloat(item.lon), zoom: 17, closeZoom: 19, desc: item.display_name }));
   } catch {}
-  const combined = [...wardHits, ...civicHits, ...crmHits, ...localHits, ...remoteHits];
+  const combined = [...unit64Hits, ...civicHits, ...crmHits, ...localHits, ...remoteHits];
   el.searchResults.innerHTML = "";
   if (!combined.length) { el.searchResults.innerHTML = '<div class="search-item"><span>Không tìm thấy kết quả phù hợp.</span></div>'; return; }
   combined.slice(0, 8).forEach((place) => {
@@ -2366,9 +2450,9 @@ async function handleSearch(ev) {
 
 function renderSearchSuggestions(filterText) {
   const q = filterText.trim().toLowerCase();
-  const pool = [...MERGED_WARDS.map(wardToPlace), ...getAllCivicPlaces().map(civicToPlace), ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []), ...getAllPlaces()];
+  const pool = [...MERGED_UNITS_64.map(unit64ToPlace), ...getAllCivicPlaces().map(civicToPlace), ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []), ...getAllPlaces()];
   el.searchResults.innerHTML = "";
-  pool.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q) || (p.desc || "").toLowerCase().includes(q)).slice(0, 6).forEach((place) => {
+  pool.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q) || (p.desc || "").toLowerCase().includes(q)).slice(0, 8).forEach((place) => {
     const item = document.createElement("button"); item.type = "button"; item.className = "search-item";
     item.innerHTML = `<strong>${place.icon || "📍"} ${place.name}</strong><span>${place.tag || "Địa danh"}</span>`;
     item.addEventListener("click", () => { closePanels(); focusPlace(place, true); }); el.searchResults.appendChild(item);
@@ -2376,9 +2460,10 @@ function renderSearchSuggestions(filterText) {
 }
 
 function closePanels() {
-  el.searchPanel.classList.add("hidden"); el.layersPanel.classList.add("hidden"); el.weatherPanel.classList.add("hidden"); el.crmPanel.classList.add("hidden"); el.civicPanel.classList.add("hidden"); el.navPanel.classList.add("hidden");
+  el.searchPanel.classList.add("hidden"); el.layersPanel.classList.add("hidden"); el.weatherPanel.classList.add("hidden"); el.crmPanel.classList.add("hidden"); el.civicPanel.classList.add("hidden"); el.units64Panel.classList.add("hidden"); el.navPanel.classList.add("hidden");
   el.btnSearch.classList.remove("active"); el.btnLayers.classList.remove("active"); el.btnWeather.classList.remove("active"); el.btnCrm.classList.remove("active"); el.btnNav.classList.remove("active");
   el.btnCivic.classList.toggle("active", state.activeCivicGroups.length > 0);
+  el.btnWardBounds.classList.toggle("active", state.showWardBounds);
 }
 
 /* ---------- HỆ THỐNG CHỈ ĐƯỜNG & DẪN ĐƯỜNG TRỰC TIẾP (GIỐNG GOOGLE MAPS) ---------- */
@@ -2439,11 +2524,12 @@ function renderNavSuggestions(field, queryText) {
   state.navSuggestField = field;
   const q = queryText.trim().toLowerCase();
   const pool = [
+    ...MERGED_UNITS_64.map(unit64ToPlace),
     ...getAllCivicPlaces().map(civicToPlace),
     ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []),
     ...getAllPlaces()
   ];
-  const matches = pool.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q)).slice(0, 6);
+  const matches = pool.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q) || (p.desc || "").toLowerCase().includes(q)).slice(0, 7);
 
   el.navSuggestBox.innerHTML = "";
   if (!matches.length) {
@@ -3012,7 +3098,33 @@ function bindEvents() {
   el.btnSwipe.addEventListener("click", () => toggleSwipe());
   el.swipeRightSelect.addEventListener("change", () => { state.compareBasemapId = el.swipeRightSelect.value; if (state.swipeActive) mountCompareLayer(); });
   initSwipeDragging();
-  el.btnWardBounds.addEventListener("click", () => toggleWardBounds());
+  el.btnWardBounds.addEventListener("click", () => {
+    const open = el.units64Panel.classList.contains("hidden");
+    closePanels();
+    if (open) {
+      el.units64Panel.classList.remove("hidden");
+      el.btnWardBounds.classList.add("active");
+      if (!state.showWardBounds) toggleWardBounds(true);
+      renderUnits64List();
+    }
+  });
+  el.btnCloseUnits64.addEventListener("click", closePanels);
+  el.units64SearchInput.addEventListener("input", renderUnits64List);
+  document.querySelectorAll("[data-u64-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.units64Filter = btn.dataset.u64Filter;
+      document.querySelectorAll("[data-u64-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderUnits64List();
+    });
+  });
+  el.btnToggleWardLayerPanel.addEventListener("click", () => toggleWardBounds());
+  el.btnFitAllCaMau.addEventListener("click", () => {
+    closePanels();
+    if (!state.showWardBounds) toggleWardBounds(true);
+    if (state.is3D) toggle3D(false);
+    map.fitBounds(L.latLngBounds(MERGED_UNITS_64.map((u) => [u.lat, u.lng])).pad(0.08));
+    showToast("Toàn cảnh 64 Xã, Phường Tỉnh Cà Mau mới (7.942 km²)");
+  });
   el.chkWardBounds.addEventListener("change", () => toggleWardBounds(el.chkWardBounds.checked));
   el.btnCorridors.addEventListener("click", () => toggleCorridors());
   el.chkCorridors.addEventListener("change", () => toggleCorridors(el.chkCorridors.checked));

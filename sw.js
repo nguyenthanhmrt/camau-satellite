@@ -1,4 +1,4 @@
-const CACHE_NAME = "camau-sat-v8";
+const CACHE_NAME = "camau-sat-v85";
 const TILE_CACHE_NAME = "camau-sat-tiles-v6";
 const SHELL_ASSETS = [
   "./",
