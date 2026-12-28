@@ -47,6 +47,7 @@ export class Satellite3DController {
     this.markers = [];
     this.poiMarkers = [];
     this.crmMarkers = [];
+    this.pendingRouteLatLng = null;
   }
 
   ensureInit(center, zoom) {
@@ -55,7 +56,6 @@ export class Satellite3DController {
       this.webglSupported = false;
       return false;
     }
-
     try {
       this.map = new window.maplibregl.Map({
         container: this.containerId,
@@ -71,10 +71,13 @@ export class Satellite3DController {
       this.map.on("move", () => this.emitCamera());
       this.map.on("rotate", () => this.emitCamera());
       this.map.on("pitch", () => this.emitCamera());
+      this.map.on("style.load", () => {
+        if (this.pendingRouteLatLng) this._applyRouteLayer(this.pendingRouteLatLng);
+      });
       this.map.on("dragstart", () => {
         if (this.orbiting) this.stopOrbit();
+        if (this.callbacks.onUserInteract) this.callbacks.onUserInteract();
       });
-
       return true;
     } catch {
       this.webglSupported = false;
@@ -129,11 +132,53 @@ export class Satellite3DController {
     }
   }
 
+  setRouteLine(coordsLatLng) {
+    this.pendingRouteLatLng = coordsLatLng;
+    if (!this.map) return;
+    if (this.map.isStyleLoaded()) this._applyRouteLayer(coordsLatLng);
+  }
+
+  clearRouteLine() {
+    this.pendingRouteLatLng = null;
+    if (!this.map || !this.map.isStyleLoaded()) return;
+    if (this.map.getLayer("crm-route-line")) this.map.removeLayer("crm-route-line");
+    if (this.map.getLayer("crm-route-glow")) this.map.removeLayer("crm-route-glow");
+    if (this.map.getSource("crm-route-src")) this.map.removeSource("crm-route-src");
+  }
+
+  _applyRouteLayer(coordsLatLng) {
+    if (!this.map || !coordsLatLng || coordsLatLng.length < 2) return;
+    const geojson = {
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: coordsLatLng.map(([lat, lng]) => [lng, lat])
+      }
+    };
+    const src = this.map.getSource("crm-route-src");
+    if (src) {
+      src.setData(geojson);
+      return;
+    }
+    this.map.addSource("crm-route-src", { type: "geojson", data: geojson });
+    this.map.addLayer({
+      id: "crm-route-glow",
+      type: "line",
+      source: "crm-route-src",
+      paint: { "line-color": "#fb7185", "line-width": 9, "line-opacity": 0.35 }
+    });
+    this.map.addLayer({
+      id: "crm-route-line",
+      type: "line",
+      source: "crm-route-src",
+      paint: { "line-color": "#f43f5e", "line-width": 4, "line-opacity": 0.95 }
+    });
+  }
+
   syncMarkers(places, activeId, onSelect) {
     this.markers.forEach((m) => m.remove());
     this.markers = [];
     if (!this.map || !places.length) return;
-
     places.forEach((place) => {
       if (place.id === "overview") return;
       const node = document.createElement("button");
@@ -141,10 +186,7 @@ export class Satellite3DController {
       node.className = `sat-marker marker-3d ${place.id === activeId ? "is-active" : ""} ${place.isUser ? "is-user" : ""}`;
       node.textContent = place.icon || "📍";
       node.title = place.name;
-      node.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        if (onSelect) onSelect(place);
-      });
+      node.addEventListener("click", (ev) => { ev.stopPropagation(); if (onSelect) onSelect(place); });
       const marker = new window.maplibregl.Marker({ element: node, anchor: "center" })
         .setLngLat([place.lng, place.lat])
         .addTo(this.map);
@@ -156,7 +198,6 @@ export class Satellite3DController {
     this.poiMarkers.forEach((m) => m.remove());
     this.poiMarkers = [];
     if (!this.map || !pois.length) return;
-
     pois.forEach((poi) => {
       const node = document.createElement("button");
       node.type = "button";
@@ -164,10 +205,7 @@ export class Satellite3DController {
       node.style.background = color;
       node.textContent = poi.icon || "📍";
       node.title = poi.name;
-      node.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        if (onSelect) onSelect(poi);
-      });
+      node.addEventListener("click", (ev) => { ev.stopPropagation(); if (onSelect) onSelect(poi); });
       const marker = new window.maplibregl.Marker({ element: node, anchor: "center" })
         .setLngLat([poi.lng, poi.lat])
         .addTo(this.map);
@@ -179,7 +217,6 @@ export class Satellite3DController {
     this.crmMarkers.forEach((m) => m.remove());
     this.crmMarkers = [];
     if (!this.map || !customers.length) return;
-
     customers.forEach((cust) => {
       const lbl = getLabelFn(cust.labelId);
       const node = document.createElement("button");
@@ -188,10 +225,7 @@ export class Satellite3DController {
       node.style.borderColor = lbl.color;
       node.innerHTML = `<span class="crm-dot" style="background:${lbl.color}"></span><span class="crm-tag-txt">${cust.name.slice(0, 14)}</span>`;
       node.title = `${cust.name} (${lbl.name})`;
-      node.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        if (onSelect) onSelect(cust);
-      });
+      node.addEventListener("click", (ev) => { ev.stopPropagation(); if (onSelect) onSelect(cust); });
       const marker = new window.maplibregl.Marker({ element: node, anchor: "bottom" })
         .setLngLat([cust.lng, cust.lat])
         .addTo(this.map);
@@ -206,15 +240,17 @@ export class Satellite3DController {
     });
   }
 
-  flyTo(lat, lng, leafletZoom, pitch = 58) {
+  flyTo(lat, lng, leafletZoom, pitch = 58, bearing = null) {
     if (!this.map || !this.active) return;
-    this.map.flyTo({
+    const opts = {
       center: [lng, lat],
       zoom: Math.max(9, (leafletZoom || 16) - 1),
       pitch,
-      duration: 1300,
+      duration: 1350,
       essential: true
-    });
+    };
+    if (typeof bearing === "number") opts.bearing = bearing;
+    this.map.flyTo(opts);
   }
 
   flyToAndOrbit(lat, lng, leafletZoom = 18) {

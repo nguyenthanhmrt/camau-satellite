@@ -1,4 +1,4 @@
-const CACHE_NAME = "camau-sat-v4";
+const CACHE_NAME = "camau-sat-v5";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const SHELL_ASSETS = [
   "./js/data.js",
   "./js/globe3d.js",
   "./js/crm.js",
+  "./js/heatmap.js",
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
