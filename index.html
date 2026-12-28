@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070d17" />
+  <meta name="description" content="Xem toàn cảnh Thành phố Cà Mau từ vệ tinh HD: góc nhìn 3D xoay 360°, radar mưa thời gian thực, kéo rèm so sánh, đo khoảng cách & diện tích." />
+  <meta property="og:title" content="Cà Mau Satellite Pro — Toàn Cảnh TP. Cà Mau Từ Vệ Tinh" />
+  <meta property="og:description" content="Bản đồ vệ tinh 2D/3D tương tác TP. Cà Mau: Sông Gành Hào, Sân bay Cà Mau, Vườn Chim 19/5, Radar mưa live, đo diện tích & bán kính." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2309121e'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2334d399'/%3E%3C/svg%3E" />
+  <title>Cà Mau Satellite Pro — Toàn Cảnh TP. Cà Mau Từ Vệ Tinh</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <div id="map" class="map-canvas" role="application" aria-label="Bản đồ vệ tinh 2D thành phố Cà Mau"></div>
+    <div id="map3d" class="map-canvas map-3d hidden" role="application" aria-label="Bản đồ vệ tinh 3D thành phố Cà Mau"></div>
+
+    <div id="swipeOverlay" class="swipe-overlay hidden" aria-label="Thanh kéo so sánh 2 lớp vệ tinh">
+      <div class="swipe-tag left" id="swipeLeftLabel">Trái: Vệ tinh + Đường</div>
+      <div class="swipe-tag right">
+        <span>Phải:</span>
+        <select id="swipeRightSelect" aria-label="Chọn lớp bản đồ bên phải"></select>
+      </div>
+      <div id="swipeHandle" class="swipe-handle" role="slider" aria-label="Kéo để so sánh" aria-valuemin="8" aria-valuemax="92" aria-valuenow="50" tabindex="0">
+        <div class="swipe-line"></div>
+        <div class="swipe-knob">⇄</div>
+      </div>
+    </div>
+
+    <div id="crosshair" class="crosshair" aria-hidden="true"><span></span></div>
+
+    <header class="top-hud" id="topHud">
+      <div class="top-row">
+        <div class="brand-pill">
+          <span class="live-dot" aria-hidden="true"></span>
+          <div class="brand-text">
+            <h1>TP. Cà Mau <span class="ver-tag">PRO</span></h1>
+            <p id="weatherLine">Vệ tinh HD · Đang tải thời tiết…</p>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn3D" class="pill-toggle-btn" type="button" aria-label="Bật chế độ 3D" title="Góc nhìn 3D & Xoay 360°">3D</button>
+          <button id="btnSearch" class="icon-btn" type="button" aria-label="Tìm địa điểm" title="Tìm địa điểm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
+          <button id="btnLayers" class="icon-btn" type="button" aria-label="Lớp bản đồ và quang phổ" title="Lớp vệ tinh & Tuyến đường">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+              <polyline points="2 12 12 17 22 12"></polyline>
+              <polyline points="2 17 12 22 22 17"></polyline>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="quick-tools-row" id="quickToolsRow">
+        <button id="btnRadar" class="tool-chip" type="button">🌦 Radar mưa</button>
+        <button id="btnSwipe" class="tool-chip" type="button">◧ So sánh rèm</button>
+        <button id="btnCorridors" class="tool-chip" type="button">🛣 Tuyến chính</button>
+        <button id="btnPinCenter" class="tool-chip" type="button">📌 Ghim & Sao lưu</button>
+      </div>
+    </header>
+
+    <section id="controls3D" class="hud-3d hidden" aria-label="Điều khiển góc nhìn 3D">
+      <button id="btnCompass" class="compass-btn" type="button" title="Đặt lại hướng Bắc">
+        <span id="compassArrow" class="compass-arrow">▲</span>
+        <small id="bearingReadout">0°</small>
+      </button>
+      <label class="pitch-box" title="Độ nghiêng 3D">
+        <span>Nghiêng <strong id="pitchReadout">56°</strong></span>
+        <input id="pitchSlider" type="range" min="0" max="65" value="56" />
+      </label>
+      <button id="btnOrbit" class="mini-btn" type="button" title="Tự xoay 360° quanh tâm">Orbit 360°</button>
+    </section>
+
+    <section id="radarBar" class="floating-strip hidden" aria-label="Radar mưa thời gian thực">
+      <div class="strip-top">
+        <span class="badge-live">RADAR MƯA LIVE</span>
+        <strong id="radarTimeLabel">Đang tải dữ liệu mây mưa…</strong>
+        <button id="btnCloseRadar" type="button" class="ghost-icon sm" aria-label="Tắt radar">✕</button>
+      </div>
+      <div class="radar-controls">
+        <button id="btnRadarPlay" type="button" class="mini-btn accent">Tạm dừng</button>
+        <input id="radarSlider" type="range" min="0" max="10" value="0" aria-label="Tua thời gian radar" />
+      </div>
+      <div class="radar-legend">
+        <span>Nhẹ</span>
+        <div class="legend-grad"></div>
+        <span>Mưa to / Dông</span>
+      </div>
+    </section>
+
+    <section id="measureBar" class="floating-strip hidden" aria-live="polite">
+      <div class="strip-top">
+        <div class="seg-tabs" role="tablist">
+          <button type="button" class="seg-btn active" data-mode="distance">Khoảng cách</button>
+          <button type="button" class="seg-btn" data-mode="area">Diện tích</button>
+          <button type="button" class="seg-btn" data-mode="radius">Bán kính</button>
+        </div>
+        <button id="btnExitMeasure" type="button" class="ghost-icon sm" aria-label="Đóng đo đạc">✕</button>
+      </div>
+
+      <div id="measureLinearPane">
+        <p id="measureValue" class="measure-readout">Chạm bản đồ để đặt điểm đầu</p>
+        <div class="strip-actions">
+          <button id="btnUndoMeasure" type="button" class="mini-btn">Hoàn tác</button>
+          <button id="btnClearMeasure" type="button" class="mini-btn danger">Xóa hết</button>
+        </div>
+      </div>
+
+      <div id="measureRadiusPane" class="hidden">
+        <p id="radiusValue" class="measure-readout">Vòng tròn bán kính từ tâm màn hình (hoặc chạm bản đồ)</p>
+        <div class="strip-actions">
+          <button type="button" class="mini-btn radius-opt" data-km="1">1 km</button>
+          <button type="button" class="mini-btn radius-opt active" data-km="3">3 km</button>
+          <button type="button" class="mini-btn radius-opt" data-km="5">5 km</button>
+          <button type="button" class="mini-btn radius-opt" data-km="10">10 km</button>
+          <button id="btnClearRadius" type="button" class="mini-btn danger">Xóa</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="searchPanel" class="floating-panel hidden" aria-label="Tìm kiếm địa điểm">
+      <form id="searchForm" class="search-form">
+        <input id="searchInput" type="search" placeholder="Tìm đường, phường, cầu, chợ ở Cà Mau…" autocomplete="off" />
+        <button type="submit" class="primary-chip">Tìm</button>
+        <button type="button" id="btnCloseSearch" class="ghost-icon" aria-label="Đóng tìm kiếm">✕</button>
+      </form>
+      <div id="searchResults" class="search-results"></div>
+    </section>
+
+    <section id="layersPanel" class="floating-panel hidden" aria-label="Cài đặt bản đồ vệ tinh">
+      <div class="panel-header">
+        <h2>Nguồn Ảnh Vệ Tinh</h2>
+        <button type="button" id="btnCloseLayers" class="ghost-icon" aria-label="Đóng">✕</button>
+      </div>
+      <div id="basemapGrid" class="option-grid"></div>
+
+      <div class="panel-header sub">
+        <h2>Chế Độ Quang Phổ</h2>
+      </div>
+      <div id="filterGrid" class="chip-row"></div>
+
+      <div class="panel-toggle-row">
+        <label class="toggle-item">
+          <input type="checkbox" id="chkMarkers" checked />
+          <span>Mốc địa danh</span>
+        </label>
+        <label class="toggle-item">
+          <input type="checkbox" id="chkCrosshair" checked />
+          <span>Tâm tọa độ</span>
+        </label>
+        <label class="toggle-item">
+          <input type="checkbox" id="chkCorridors" />
+          <span>Tuyến huyết mạch</span>
+        </label>
+      </div>
+    </section>
+
+    <aside class="side-controls" id="sideControls" aria-label="Điều khiển bản đồ">
+      <button id="btnZoomIn" class="ctrl-btn" type="button" aria-label="Phóng to" title="Phóng to">+</button>
+      <button id="btnZoomOut" class="ctrl-btn" type="button" aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
+      <div class="ctrl-divider"></div>
+      <button id="btnGPS" class="ctrl-btn" type="button" aria-label="Vị trí GPS của tôi" title="Định vị GPS của tôi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+        </svg>
+      </button>
+      <button id="btnOverview" class="ctrl-btn" type="button" aria-label="Toàn cảnh TP Cà Mau" title="Về toàn cảnh TP. Cà Mau">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <circle cx="12" cy="12" r="2.5"></circle>
+          <line x1="12" y1="2" x2="12" y2="5"></line>
+          <line x1="12" y1="19" x2="12" y2="22"></line>
+          <line x1="2" y1="12" x2="5" y2="12"></line>
+          <line x1="19" y1="12" x2="22" y2="12"></line>
+        </svg>
+      </button>
+      <button id="btnTour" class="ctrl-btn" type="button" aria-label="Bay tham quan tự động" title="Bay tham quan toàn cảnh">
+        <svg id="tourIconPlay" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="7 5 19 12 7 19 7 5"></polygon>
+        </svg>
+        <svg id="tourIconPause" class="hidden" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+          <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+        </svg>
+      </button>
+      <button id="btnMeasure" class="ctrl-btn" type="button" aria-label="Đo khoảng cách, diện tích, bán kính" title="Đo khoảng cách & diện tích">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4Z"></path>
+          <path d="m7.5 10.5 2 2"></path>
+          <path d="m10.5 7.5 2 2"></path>
+          <path d="m13.5 4.5 2 2"></path>
+        </svg>
+      </button>
+      <button id="btnCleanView" class="ctrl-btn" type="button" aria-label="Ẩn giao diện" title="Chế độ ngắm toàn cảnh sạch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </button>
+    </aside>
+
+    <button id="btnRestoreHud" class="restore-hud hidden" type="button">Hiện HUD</button>
+
+    <article id="detailCard" class="detail-card hidden" aria-live="polite">
+      <div class="detail-head">
+        <div>
+          <span id="detailTag" class="detail-tag">ĐỊA DANH</span>
+          <h3 id="detailTitle">Thành phố Cà Mau</h3>
+        </div>
+        <button id="btnCloseDetail" class="ghost-icon sm" type="button" aria-label="Đóng thông tin">✕</button>
+      </div>
+      <p id="detailDesc" class="detail-desc"></p>
+      <div class="detail-footer">
+        <button id="btnCopyDetailCoord" type="button" class="coord-copy-btn" title="Chạm để sao chép tọa độ">
+          <span id="detailCoords">9.1768° N, 105.1524° E</span> · 📋
+        </button>
+        <div class="detail-btns">
+          <button id="btnDetailZoom" type="button" class="mini-btn accent">Phóng cận</button>
+          <button id="btnDetailNext" type="button" class="mini-btn">Kế ›</button>
+        </div>
+      </div>
+    </article>
+
+    <footer class="bottom-dock" id="bottomDock">
+      <div class="telemetry-bar">
+        <button id="btnCopyCenterCoord" class="mono-meta clickable" type="button" title="Chạm để sao chép tọa độ tâm">
+          <span id="coordReadout">9.1775°N · 105.1545°E</span> 📋
+        </button>
+        <span id="altReadout" class="mono-meta alt-badge">Cao độ ~2.2 km · Z14</span>
+      </div>
+      <div id="categoryStrip" class="category-strip" role="tablist" aria-label="Lọc nhóm địa điểm"></div>
+      <div id="landmarkStrip" class="landmark-strip" role="tablist" aria-label="Địa điểm nổi bật Cà Mau"></div>
+    </footer>
+
+    <div id="pinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+      <div class="modal-box">
+        <div class="panel-header">
+          <h3 id="pinModalTitle">Ghim Tọa Độ & Sao Lưu</h3>
+          <button id="btnCancelPin" type="button" class="ghost-icon sm" aria-label="Đóng">✕</button>
+        </div>
+
+        <div class="seg-tabs modal-tabs">
+          <button type="button" class="seg-btn active" data-pin-tab="add">Ghim tâm hiện tại</button>
+          <button type="button" class="seg-btn" data-pin-tab="backup">Sao lưu / Khôi phục</button>
+        </div>
+
+        <div id="pinAddPane">
+          <p id="pinModalCoords" class="mono-meta full"></p>
+          <input id="pinNameInput" type="text" maxlength="40" placeholder="Ví dụ: Nhà mình, Cầu Gành Hào, Quán ăn…" />
+          <div class="modal-actions">
+            <button id="btnCopyModalDMS" type="button" class="mini-btn">Chép DMS</button>
+            <button id="btnSavePin" type="button" class="mini-btn accent">Lưu ghim</button>
+          </div>
+        </div>
+
+        <div id="pinBackupPane" class="hidden">
+          <p class="backup-hint">Sao chép mã JSON để cất giữ hoặc dán vào đây để khôi phục danh sách điểm ghim (<strong id="pinCountLabel">0</strong> điểm).</p>
+          <textarea id="pinJsonArea" rows="4" placeholder='Dán JSON ghim vào đây…'></textarea>
+          <div class="modal-actions">
+            <button id="btnCopyJson" type="button" class="mini-btn">Sao chép JSON</button>
+            <button id="btnImportJson" type="button" class="mini-btn accent">Khôi phục</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
