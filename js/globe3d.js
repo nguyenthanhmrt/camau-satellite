@@ -299,9 +299,19 @@ export class Satellite3DController {
   clearUnits64Layer() {
     this.units64Visible = false;
     if (!this.map || !this.map.isStyleLoaded()) return;
+    if (this.map.getLayer("units64-selected-outline")) this.map.removeLayer("units64-selected-outline");
     if (this.map.getLayer("units64-outline")) this.map.removeLayer("units64-outline");
+    if (this.map.getLayer("units64-casing")) this.map.removeLayer("units64-casing");
     if (this.map.getLayer("units64-fill")) this.map.removeLayer("units64-fill");
     if (this.map.getSource("units64-src")) this.map.removeSource("units64-src");
+  }
+
+  setSelectedUnitNo(unitNo) {
+    this.selectedUnitNo = unitNo || -1;
+    if (!this.map || !this.map.isStyleLoaded()) return;
+    if (this.map.getLayer("units64-selected-outline")) {
+      this.map.setFilter("units64-selected-outline", ["==", ["get", "no"], this.selectedUnitNo]);
+    }
   }
 
   _applyUnits64Layer(geojson) {
@@ -315,7 +325,17 @@ export class Satellite3DController {
       source: "units64-src",
       paint: {
         "fill-color": ["get", "color"],
-        "fill-opacity": ["case", ["get", "isWard"], 0.2, 0.08]
+        "fill-opacity": ["case", ["get", "isWard"], 0.32, 0.2]
+      }
+    });
+    this.map.addLayer({
+      id: "units64-casing",
+      type: "line",
+      source: "units64-src",
+      paint: {
+        "line-color": "#020617",
+        "line-width": ["case", ["get", "isWard"], 6.4, 4.4],
+        "line-opacity": 0.85
       }
     });
     this.map.addLayer({
@@ -324,8 +344,19 @@ export class Satellite3DController {
       source: "units64-src",
       paint: {
         "line-color": ["get", "color"],
-        "line-width": ["case", ["get", "isWard"], 2.4, 1.3],
-        "line-opacity": 0.9
+        "line-width": ["case", ["get", "isWard"], 3.6, 2.6],
+        "line-opacity": 1
+      }
+    });
+    this.map.addLayer({
+      id: "units64-selected-outline",
+      type: "line",
+      source: "units64-src",
+      filter: ["==", ["get", "no"], this.selectedUnitNo || -1],
+      paint: {
+        "line-color": "#fde047",
+        "line-width": 5.2,
+        "line-opacity": 1
       }
     });
   }

@@ -1279,6 +1279,112 @@ html, body {
   .area-hl-card:hover { border-color: var(--accent); transform: translateY(-1px); }
 }
 
+/* =========================================================
+   GHI CHÚ SÁP NHẬP XÃ/PHƯỜNG & ẤP/KHÓM + RANH GIỚI ĐẬM MÀU (v13.1)
+   ========================================================= */
+.detail-merge-box {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.merge-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.merge-sec-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7dd3fc;
+  letter-spacing: 0.02em;
+}
+.merge-note-txt {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: var(--text-sub);
+}
+.merge-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.merge-chip {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  color: #fde68a;
+}
+.merge-hamlet-chip {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  color: #a7f3d0;
+}
+.area-hl-title-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.area-hl-title-btn:hover { text-decoration: underline; }
+.area-hl-merge-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.unit-merge-tooltip {
+  max-width: 260px;
+  white-space: normal !important;
+  line-height: 1.35;
+}
+.unit-merge-tooltip .tt-hamlets {
+  color: #a7f3d0;
+  font-size: 10px;
+}
+.ward-name-badge {
+  font-weight: 800 !important;
+  font-size: 11px !important;
+  border-width: 1.5px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+
+/* Light Theme tương phản cao cho khung Ghi chú Sáp nhập */
+.app-shell.theme-light .detail-merge-box {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.28);
+}
+.app-shell.theme-light .merge-sec-title { color: #0369a1; }
+.app-shell.theme-light .merge-chip {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.35);
+  color: #92400e;
+}
+.app-shell.theme-light .merge-hamlet-chip {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.32);
+  color: #065f46;
+}
+.app-shell.theme-light .area-hl-merge-sub { color: #b45309; }
+
 /* Thiết bị dùng chuột (Desktop / Tablet bàn phím): Hover mượt & Scrollbar mảnh */
 @media (hover: hover) {
   .tool-chip:hover,

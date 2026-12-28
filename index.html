@@ -672,6 +672,7 @@
         <button id="btnCloseDetail" class="ghost-icon sm" type="button" aria-label="Đóng thông tin">✕</button>
       </div>
       <p id="detailDesc" class="detail-desc"></p>
+      <div id="detailMergeBox" class="detail-merge-box hidden"></div>
 
       <div id="detailCheckinHistory" class="checkin-history hidden"></div>
       <div id="detailPhotoStrip" class="photo-strip hidden"></div>
@@ -707,7 +708,8 @@
       <section id="areaHighlightsBar" class="area-highlights-bar hidden" aria-label="Du lịch và công trình lớn gần khu vực đã chọn">
         <div class="area-hl-head">
           <div class="area-hl-title-wrap">
-            <span id="areaHighlightsTitle" class="area-hl-title">📍 Khu vực đã chọn</span>
+            <button id="areaHighlightsTitle" type="button" class="area-hl-title area-hl-title-btn" title="Chạm để xem chi tiết sáp nhập xã/phường & ấp/khóm">📍 Khu vực đã chọn</button>
+            <span id="areaHighlightsMerge" class="area-hl-merge-sub hidden"></span>
             <span id="areaHighlightsMeta" class="area-hl-meta">Du lịch & Công trình lớn gần đây</span>
           </div>
           <div class="area-hl-actions">

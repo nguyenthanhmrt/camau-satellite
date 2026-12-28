@@ -107,6 +107,12 @@ import {
   getAreaHighlightsOffline,
   mergeAreaHighlights
 } from "./area-highlights.js";
+import {
+  buildUnitTooltipHtml,
+  fetchUnitHamletsOnline,
+  getUnitBoldColor,
+  getUnitMergeInfo
+} from "./unit-details.js";
 
 const STORAGE_KEYS = {
   basemap: "camau_sat_basemap_v4",
@@ -215,7 +221,8 @@ const state = {
   areaExploreItems: [],
   areaExplorePinned: false,
   areaExploreLoadingOsm: false,
-  areaExploreReqId: 0
+  areaExploreReqId: 0,
+  selectedUnitNo: null
 };
 
 const el = {
@@ -478,6 +485,7 @@ const el = {
   detailTag: document.getElementById("detailTag"),
   detailTitle: document.getElementById("detailTitle"),
   detailDesc: document.getElementById("detailDesc"),
+  detailMergeBox: document.getElementById("detailMergeBox"),
   detailCheckinHistory: document.getElementById("detailCheckinHistory"),
   detailPhotoStrip: document.getElementById("detailPhotoStrip"),
   detailCrmActions: document.getElementById("detailCrmActions"),
@@ -554,6 +562,7 @@ const el = {
   bottomDock: document.getElementById("bottomDock"),
   areaHighlightsBar: document.getElementById("areaHighlightsBar"),
   areaHighlightsTitle: document.getElementById("areaHighlightsTitle"),
+  areaHighlightsMerge: document.getElementById("areaHighlightsMerge"),
   areaHighlightsMeta: document.getElementById("areaHighlightsMeta"),
   areaHighlightsList: document.getElementById("areaHighlightsList"),
   btnAreaHighlightsPin: document.getElementById("btnAreaHighlightsPin"),
@@ -590,6 +599,7 @@ let autoScanTimer = null;
 let navLastPos = null;
 let navPreAlertStepIdx = -1;
 let markerMap = new Map();
+let wardPolyMap = new Map();
 const voiceCtrl = new VoiceSearchController();
 
 function debounce(fn, ms = 160) {
@@ -2365,7 +2375,10 @@ function toggle3D(force, silent = false) {
     if (ok) {
       state.cssTiltFallback = false; syncAll3DMarkers();
       if (state.activeRoute) globe3D.setRouteLine(state.activeRoute.roadCoords);
-      if (state.showWardBounds) globe3D.setUnits64Layer(buildUnits64GeoJson(), true);
+      if (state.showWardBounds) {
+        globe3D.setUnits64Layer(buildBoldUnits64GeoJson(), true);
+        if (state.selectedUnitNo) globe3D.setSelectedUnitNo(state.selectedUnitNo);
+      }
       el.controls3D.classList.remove("hidden");
       if (!silent) showToast("3D Lai: Ảnh Vệ tinh + Khối nhà 3D · Kéo ☀️ đổi ánh sáng Ngày/Đêm");
     } else { state.cssTiltFallback = true; el.map.classList.add("css-tilt-3d"); if (!silent) showToast("Chế độ 3D Nghiêng"); }
@@ -2559,24 +2572,30 @@ async function scanExtraCivicFromOsm() {
   showToast(added > 0 ? `Đã quét bổ sung thêm ${added} trụ sở từ OpenStreetMap!` : "Đã cập nhật đầy đủ các trụ sở trong vùng đang xem");
 }
 
-function wardToPlace(w) {
+function wardToPlace(w, unitObj = null) {
+  const u = unitObj || MERGED_UNITS_64.find((x) => x.name === w.name) || { no: w.no, name: w.name, type: "phuong", detail: w.mergedFrom, lat: w.lat, lng: w.lng };
+  const mergeInfo = getUnitMergeInfo(u, w);
   return {
     id: `ward_${w.id}`,
-    icon: "🗺️",
+    icon: "🏙️",
     shortName: w.name,
-    name: `${w.name} (Sau sáp nhập)`,
+    name: `${w.name} (#${u.no}/64)`,
     tag: `${w.areaGroup.toUpperCase()} · ${PROVINCE_MERGED_INFO.resolution}`,
     lat: w.lat,
     lng: w.lng,
     zoom: 13,
     closeZoom: 15,
-    desc: `Sáp nhập từ: ${w.mergedFrom}. Trụ sở UBND: ${w.ubnd}. Công an phường: ${w.police}. Cổng TTĐT: ${w.portal}.`
+    unitData: u,
+    wardExtra: w,
+    mergeInfo,
+    desc: `Trụ sở UBND: ${w.ubnd}. Công an phường: ${w.police}. Cổng TTĐT: ${w.portal}.`
   };
 }
 
 function unit64ToPlace(u) {
   const wardMatch = MERGED_WARDS.find((w) => w.name === u.name);
-  if (wardMatch) return wardToPlace(wardMatch);
+  if (wardMatch) return wardToPlace(wardMatch, u);
+  const mergeInfo = getUnitMergeInfo(u, null);
   return {
     id: `u64_${u.no}`,
     icon: u.type === "phuong" ? "🏙️" : "🌾",
@@ -2587,45 +2606,102 @@ function unit64ToPlace(u) {
     lng: u.lng,
     zoom: 13,
     closeZoom: 15,
-    desc: u.no === 64 ? u.detail : `Sáp nhập từ: ${u.detail}. (Đơn vị hành chính cấp xã thuộc Tỉnh Cà Mau mới theo NQ 1655/NQ-UBTVQH15).`
+    unitData: u,
+    wardExtra: null,
+    mergeInfo,
+    desc: u.no === 64
+      ? "Đơn vị hành chính cấp xã duy nhất giữ nguyên hiện trạng thuộc Tỉnh Cà Mau mới (NQ 1655/NQ-UBTVQH15)."
+      : `Đơn vị hành chính cấp xã thuộc Tỉnh Cà Mau mới (hiệu lực 01/07/2025 theo NQ 1655/NQ-UBTVQH15).`
   };
 }
 
+function buildBoldUnits64GeoJson() {
+  const base = buildUnits64GeoJson();
+  base.features.forEach((f) => {
+    const u = MERGED_UNITS_64.find((x) => x.no === f.properties.no);
+    if (u) f.properties.color = getUnitBoldColor(u);
+  });
+  return base;
+}
+
+function highlightSelectedUnit(unitNo) {
+  state.selectedUnitNo = unitNo || null;
+  wardPolyMap.forEach((entry, no) => {
+    const isSel = no === state.selectedUnitNo;
+    const isWard = entry.unit.type === "phuong";
+    entry.poly.setStyle({
+      color: isSel ? "#fde047" : entry.color,
+      weight: isSel ? 5.2 : isWard ? 3.8 : 2.8,
+      opacity: 1,
+      fillColor: entry.color,
+      fillOpacity: isSel ? 0.38 : isWard ? 0.28 : 0.19
+    });
+    if (isSel) {
+      entry.halo.bringToFront();
+      entry.poly.bringToFront();
+    }
+  });
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.setSelectedUnitNo(state.selectedUnitNo);
+  }
+}
+
+function selectAdminUnit(u, clickLatLng = null) {
+  if (!u) return;
+  if (!state.showWardBounds) toggleWardBounds(true);
+  highlightSelectedUnit(u.no);
+  focusPlace(unit64ToPlace(u), true);
+  exploreAreaAt(clickLatLng?.lat ?? u.lat, clickLatLng?.lng ?? u.lng, { unit: u, focusLabel: u.name });
+}
+
 function buildWardBounds() {
-  // Vẽ trọn bộ polygon ranh giới độ nét cao cho đủ 64 Xã, Phường Tỉnh Cà Mau mới
+  wardPolyMap.clear();
+  // Vẽ trọn bộ polygon ranh giới ĐẬM MÀU (viền halo tối + viền màu đậm) cho đủ 64 Xã, Phường
   MERGED_UNITS_64.forEach((u) => {
     const isWard = u.type === "phuong";
-    const poly = L.polygon(u.coords, {
-      color: u.color,
-      weight: isWard ? 2.3 : 1.3,
-      dashArray: isWard ? null : "4 4",
-      fillColor: u.color,
-      fillOpacity: isWard ? 0.16 : 0.06
+    const boldColor = getUnitBoldColor(u);
+    const wardMatch = MERGED_WARDS.find((w) => w.name === u.name);
+
+    const halo = L.polygon(u.coords, {
+      color: "#020617",
+      weight: isWard ? 6.4 : 4.6,
+      opacity: 0.78,
+      fill: false,
+      interactive: false
     }).addTo(wardBoundsLayer);
-    poly.bindTooltip(`<strong>${u.name}</strong><br/><small>${u.detail.slice(0, 105)}${u.detail.length > 105 ? "…" : ""}</small>`, {
+
+    const poly = L.polygon(u.coords, {
+      color: boldColor,
+      weight: isWard ? 3.8 : 2.8,
+      opacity: 0.98,
+      fillColor: boldColor,
+      fillOpacity: isWard ? 0.28 : 0.19
+    }).addTo(wardBoundsLayer);
+
+    wardPolyMap.set(u.no, { poly, halo, unit: u, color: boldColor });
+
+    poly.bindTooltip(buildUnitTooltipHtml(u, wardMatch), {
       sticky: true,
-      className: "corridor-label"
+      className: "corridor-label unit-merge-tooltip"
     });
     poly.on("click", (ev) => {
       L.DomEvent.stopPropagation(ev);
       if (state.measureActive || state.pickingForCrm || state.drawingZone) return;
-      focusPlace(unit64ToPlace(u), true);
-      exploreAreaAt(ev.latlng?.lat ?? u.lat, ev.latlng?.lng ?? u.lng, { unit: u, focusLabel: u.name });
+      selectAdminUnit(u, ev.latlng);
     });
 
     if (isWard) {
       L.circleMarker([u.lat, u.lng], {
-        radius: 4.5,
-        color: "#fff",
-        weight: 1.5,
-        fillColor: u.color,
+        radius: 5.5,
+        color: "#020617",
+        weight: 2,
+        fillColor: boldColor,
         fillOpacity: 1
       })
-        .bindTooltip(u.name, { permanent: true, direction: "top", offset: [0, -5], className: "corridor-label" })
+        .bindTooltip(u.name, { permanent: true, direction: "top", offset: [0, -6], className: "corridor-label ward-name-badge" })
         .on("click", (ev) => {
           L.DomEvent.stopPropagation(ev);
-          focusPlace(unit64ToPlace(u), true);
-          exploreAreaAt(u.lat, u.lng, { unit: u, focusLabel: u.name });
+          selectAdminUnit(u);
         })
         .addTo(wardBoundsLayer);
     }
@@ -2640,8 +2716,12 @@ function toggleWardBounds(force) {
   el.btnToggleWardLayerPanel.textContent = next ? "✅ Đang hiện ranh giới 64 Xã/Phường" : "🗺 Hiện ranh giới 64 Xã/Phường";
   if (next) {
     wardBoundsLayer.addTo(map);
-    if (state.is3D && !state.cssTiltFallback) globe3D.setUnits64Layer(buildUnits64GeoJson(), true);
-    showToast("Đã bật ranh giới độ nét cao 64 Xã, Phường Tỉnh Cà Mau (2D & 3D WebGL)", 3200);
+    if (state.selectedUnitNo) highlightSelectedUnit(state.selectedUnitNo);
+    if (state.is3D && !state.cssTiltFallback) {
+      globe3D.setUnits64Layer(buildBoldUnits64GeoJson(), true);
+      if (state.selectedUnitNo) globe3D.setSelectedUnitNo(state.selectedUnitNo);
+    }
+    showToast("Đã bật ranh giới ĐẬM MÀU 64 Xã, Phường Tỉnh Cà Mau (2D & 3D WebGL)", 3200);
   } else {
     map.removeLayer(wardBoundsLayer);
     if (state.is3D && !state.cssTiltFallback) globe3D.clearUnits64Layer();
@@ -2662,12 +2742,16 @@ function renderUnits64List() {
   }
   const frag = document.createDocumentFragment();
   list.forEach((u) => {
+    const wardMatch = MERGED_WARDS.find((w) => w.name === u.name);
+    const info = getUnitMergeInfo(u, wardMatch);
     const row = document.createElement("div");
     row.className = "crm-item";
+    row.style.borderLeft = `4px solid ${info.color}`;
+    const hamHint = info.hamlets.length ? ` · 🏘️ ${info.hamlets.slice(0, 4).join(", ")}${info.hamlets.length > 4 ? ` (+${info.hamlets.length - 4})` : ""}` : "";
     row.innerHTML = `
       <button type="button" class="crm-item-main">
-        <strong>${u.type === "phuong" ? "🏙️" : "🌾"} ${u.no}. ${u.name}</strong>
-        <span>${u.detail}</span>
+        <strong>${u.type === "phuong" ? "🏙️" : "🌾"} ${u.no}. ${escHtml(u.name)}</strong>
+        <span>🧩 Ghép từ: ${escHtml(info.mergedFromText)}${escHtml(hamHint)}</span>
       </button>
       <div class="crm-item-btns">
         <button type="button" class="ghost-icon sm" data-uact="nav" title="Chỉ đường tới đây">🧭</button>
@@ -2675,9 +2759,7 @@ function renderUnits64List() {
     `;
     row.querySelector(".crm-item-main").addEventListener("click", () => {
       closePanels();
-      if (!state.showWardBounds) toggleWardBounds(true);
-      focusPlace(unit64ToPlace(u), true);
-      exploreAreaAt(u.lat, u.lng, { unit: u, focusLabel: u.name });
+      selectAdminUnit(u);
     });
     row.querySelector('[data-uact="nav"]').addEventListener("click", () => {
       closePanels();
@@ -2780,12 +2862,58 @@ async function renderCustomerPhotoStrip(checkins) {
   el.detailPhotoStrip.classList.remove("hidden");
 }
 
+function renderDetailMergeBoxHtml(info, loadingOsm = false) {
+  const unitChips = info.mergedUnits
+    .map((m) => `<span class="merge-chip">${escHtml(m)}</span>`)
+    .join("");
+  const hamletChips = info.hamlets.length
+    ? `<div class="merge-chips">${info.hamlets.map((h) => `<span class="merge-hamlet-chip">${escHtml(h)}</span>`).join("")}</div>`
+    : loadingOsm
+      ? '<p class="merge-note-txt">⏳ Đang tra thêm danh sách ấp/khóm trong ranh giới…</p>'
+      : "";
+
+  return `
+    <div class="merge-sec">
+      <div class="merge-sec-title">🧩 Ghép từ các xã / phường cũ:</div>
+      <div class="merge-chips">${unitChips}</div>
+    </div>
+    <div class="merge-sec">
+      <div class="merge-sec-title">🏘️ Ấp / Khóm ghép lại (${info.hamlets.length ? `${info.hamlets.length} mục` : "theo NQ 1655"}):</div>
+      <p class="merge-note-txt">${escHtml(info.hamletsNote)}</p>
+      ${hamletChips}
+    </div>
+  `;
+}
+
+function renderDetailMergeBox(place) {
+  if (!el.detailMergeBox) return;
+  if (!place || !place.unitData) {
+    el.detailMergeBox.classList.add("hidden");
+    el.detailMergeBox.innerHTML = "";
+    return;
+  }
+  const u = place.unitData;
+  const info = place.mergeInfo || getUnitMergeInfo(u, place.wardExtra || null);
+  const needOsm = info.hamlets.length < 3;
+  el.detailMergeBox.innerHTML = renderDetailMergeBoxHtml(info, needOsm);
+  el.detailMergeBox.classList.remove("hidden");
+
+  if (needOsm) {
+    fetchUnitHamletsOnline(u).then((osmHamlets) => {
+      if (currentDetailPlace?.id !== place.id) return;
+      const updated = getUnitMergeInfo(u, place.wardExtra || null, osmHamlets);
+      el.detailMergeBox.innerHTML = renderDetailMergeBoxHtml(updated, false);
+    });
+  }
+}
+
 function openDetailCard(place) {
   currentDetailPlace = place;
   closeMapActionSheet();
   el.detailTag.textContent = place.tag || "GHIM CÁ NHÂN";
   el.detailTitle.textContent = place.name;
   el.detailDesc.textContent = place.desc || "Tọa độ đã lưu trên bản đồ vệ tinh Tỉnh Cà Mau.";
+  renderDetailMergeBox(place);
   el.detailCoords.textContent = `${place.lat.toFixed(4)}° N, ${place.lng.toFixed(4)}° E`;
   el.btnDetailDirections.href = `https://www.google.com/maps/dir/?api=1&destination=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
   el.btnDetailStreetView.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
@@ -2908,6 +3036,17 @@ function renderAreaHighlightsBar() {
   const filtered = getFilteredAreaHighlights();
 
   el.areaHighlightsTitle.textContent = `📍 ${state.areaExploreName}`;
+  if (el.areaHighlightsMerge) {
+    if (state.areaExploreUnit) {
+      const wardMatch = MERGED_WARDS.find((w) => w.name === state.areaExploreUnit.name);
+      const mi = getUnitMergeInfo(state.areaExploreUnit, wardMatch);
+      const hamStr = mi.hamlets.length ? ` · 🏘️ ${mi.hamlets.slice(0, 3).join(", ")}${mi.hamlets.length > 3 ? "…" : ""}` : "";
+      el.areaHighlightsMerge.textContent = `🧩 Ghép từ: ${mi.mergedFromText}${hamStr}`;
+      el.areaHighlightsMerge.classList.remove("hidden");
+    } else {
+      el.areaHighlightsMerge.classList.add("hidden");
+    }
+  }
   el.areaHighlightsMeta.textContent = state.areaExploreLoadingOsm
     ? `${tourismCount} Du lịch · ${projectCount} Công trình · Đang quét thêm…`
     : `${tourismCount} Du lịch · ${projectCount} Công trình gần đây (Gần → Xa)`;
@@ -4291,6 +4430,9 @@ function bindEvents() {
     showToast(state.areaExplorePinned ? `Đã ghim Du lịch & Công trình gần ${state.areaExploreName} lên bản đồ` : "Đã ẩn ghim khu vực");
   });
   el.btnCloseAreaHighlights?.addEventListener("click", closeAreaHighlights);
+  el.areaHighlightsTitle?.addEventListener("click", () => {
+    if (state.areaExploreUnit) selectAdminUnit(state.areaExploreUnit, state.areaExploreCenter);
+  });
 
   window.addEventListener("keydown", (ev) => {
     if (["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
