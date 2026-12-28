@@ -107,6 +107,8 @@ export class Satellite3DController {
     this.flightMode = "glide"; // glide | scan | tour
     this.flightSpeedMult = 1;
     this.flightTargetAlt = 350;
+    this.flightTargetPitch = 28;
+    this.flightTargetBearing = null;
     this.flightScanCenter = null;
     this.flightScanAngle = 0;
     this.flightTourPoints = [];
@@ -500,7 +502,10 @@ export class Satellite3DController {
   zoomIn() { if (this.map) this.map.zoomIn({ duration: 280 }); }
   zoomOut() { if (this.map) this.map.zoomOut({ duration: 280 }); }
   setPitch(deg) { if (this.map) this.map.setPitch(Math.max(0, Math.min(68, deg))); }
-  resetNorth() { if (this.map) this.map.easeTo({ bearing: 0, duration: 500 }); }
+  resetNorth() {
+    this.flightTargetBearing = 0;
+    if (this.map && !this.flightActive) this.map.easeTo({ bearing: 0, duration: 500 });
+  }
 
   getAltitudeMeters() {
     if (!this.map) return this.flightTargetAlt || 350;
@@ -510,33 +515,40 @@ export class Satellite3DController {
 
   setAltitudeMeters(altMeters, opts = {}) {
     this.flightTargetAlt = Math.max(80, Math.min(15000, Math.round(altMeters)));
+    if (typeof opts.pitch === "number") this.flightTargetPitch = Math.max(0, Math.min(68, opts.pitch));
+    if (typeof opts.bearing === "number") this.flightTargetBearing = ((opts.bearing % 360) + 360) % 360;
     if (!this.map || !this.active) return;
+    // Nếu đang chạy vòng bay 60fps: vòng tick sẽ tự nội suy mượt sang flightTargetAlt/Pitch không bị xung đột animation
+    if (this.flightActive && !opts.instant) return;
     const c = this.map.getCenter();
     const targetZoom = Satellite3DController.zoomFromAltitude(this.flightTargetAlt, c.lat);
     const easeOpts = { zoom: targetZoom, duration: opts.duration ?? 550, essential: true };
-    if (typeof opts.pitch === "number") easeOpts.pitch = Math.max(0, Math.min(68, opts.pitch));
-    if (typeof opts.bearing === "number") easeOpts.bearing = opts.bearing;
+    if (typeof opts.pitch === "number") easeOpts.pitch = this.flightTargetPitch;
+    if (typeof opts.bearing === "number") easeOpts.bearing = this.flightTargetBearing;
     if (opts.instant) this.map.jumpTo(easeOpts);
     else this.map.easeTo(easeOpts);
   }
 
   setCameraView({ pitch, altMeters, bearing, duration = 650 } = {}) {
+    if (typeof pitch === "number") this.flightTargetPitch = Math.max(0, Math.min(68, pitch));
+    if (typeof altMeters === "number") this.flightTargetAlt = Math.max(80, Math.min(15000, Math.round(altMeters)));
+    if (typeof bearing === "number") this.flightTargetBearing = ((bearing % 360) + 360) % 360;
     if (!this.map || !this.active) return;
+    if (this.flightActive) return;
     const c = this.map.getCenter();
     const opts = { duration, essential: true };
-    if (typeof pitch === "number") opts.pitch = Math.max(0, Math.min(68, pitch));
-    if (typeof altMeters === "number") {
-      this.flightTargetAlt = Math.max(80, Math.min(15000, Math.round(altMeters)));
-      opts.zoom = Satellite3DController.zoomFromAltitude(this.flightTargetAlt, c.lat);
-    }
-    if (typeof bearing === "number") opts.bearing = bearing;
+    if (typeof pitch === "number") opts.pitch = this.flightTargetPitch;
+    if (typeof altMeters === "number") opts.zoom = Satellite3DController.zoomFromAltitude(this.flightTargetAlt, c.lat);
+    if (typeof bearing === "number") opts.bearing = this.flightTargetBearing;
     this.map.easeTo(opts);
   }
 
   steerFlight(deltaDeg) {
     if (!this.map || !this.active) return;
-    const nextBearing = (this.map.getBearing() + deltaDeg + 360) % 360;
-    this.map.easeTo({ bearing: nextBearing, duration: 240, essential: true });
+    const base = this.flightTargetBearing !== null ? this.flightTargetBearing : this.map.getBearing();
+    const nextBearing = (base + deltaDeg + 360) % 360;
+    this.flightTargetBearing = nextBearing;
+    if (!this.flightActive) this.map.easeTo({ bearing: nextBearing, duration: 240, essential: true });
   }
 
   setFlightSpeed(mult) {
@@ -565,12 +577,9 @@ export class Satellite3DController {
     if (typeof opts.speedMult === "number") this.flightSpeedMult = opts.speedMult;
 
     const c = this.map.getCenter();
-    if (typeof opts.altMeters === "number") {
-      this.flightTargetAlt = opts.altMeters;
-      this.setCameraView({ altMeters: opts.altMeters, pitch: opts.pitch, duration: 480 });
-    } else if (typeof opts.pitch === "number") {
-      this.map.easeTo({ pitch: opts.pitch, duration: 420 });
-    }
+    this.flightTargetAlt = typeof opts.altMeters === "number" ? opts.altMeters : this.flightTargetAlt || this.getAltitudeMeters();
+    this.flightTargetPitch = typeof opts.pitch === "number" ? opts.pitch : Math.round(this.map.getPitch());
+    this.flightTargetBearing = ((this.map.getBearing() % 360) + 360) % 360;
     this.flightScanCenter = { lat: c.lat, lng: c.lng };
     this.flightScanAngle = 0;
     this.flightTourIdx = 0;
@@ -584,25 +593,36 @@ export class Satellite3DController {
       if (!this.flightActive || !this.map || !this.active) return;
       const dt = Math.min(0.08, Math.max(0.004, (now - this.flightLastFrame) / 1000));
       this.flightLastFrame = now;
+      const lerpA = 1 - Math.exp(-dt * 6.5);
 
       const cur = this.map.getCenter();
       const curZoom = this.map.getZoom();
-      const altM = Satellite3DController.altitudeFromZoom(curZoom, cur.lat);
+      const curPitch = this.map.getPitch();
+      const curBearing = ((this.map.getBearing() % 360) + 360) % 360;
+      const nextPitch = curPitch + (this.flightTargetPitch - curPitch) * lerpA;
+      const targetZoom = Satellite3DController.zoomFromAltitude(this.flightTargetAlt, cur.lat);
+      const nextZoom = curZoom + (targetZoom - curZoom) * lerpA;
+
+      const altM = Satellite3DController.altitudeFromZoom(nextZoom, cur.lat);
       const cosLat = Math.cos((cur.lat * Math.PI) / 180);
       let speedMps = Math.max(12, altM * 0.085) * this.flightSpeedMult;
       let wpName = "";
 
       if (this.flightMode === "glide") {
-        const brgRad = (this.map.getBearing() * Math.PI) / 180;
+        // Nội suy góc bẻ lái mượt theo đường ngắn nhất (-180..180)
+        const targetB = this.flightTargetBearing ?? curBearing;
+        let diffB = ((targetB - curBearing + 540) % 360) - 180;
+        const nextBearing = (curBearing + diffB * lerpA + 360) % 360;
+        const brgRad = (nextBearing * Math.PI) / 180;
         const stepM = speedMps * dt;
         const dLat = (stepM * Math.cos(brgRad)) / 111320;
         const dLng = (stepM * Math.sin(brgRad)) / (111320 * cosLat);
         const nextLat = Math.max(8.42, Math.min(9.62, cur.lat + dLat));
         const nextLng = Math.max(104.66, Math.min(105.88, cur.lng + dLng));
         if (nextLat === 8.42 || nextLat === 9.62 || nextLng === 104.66 || nextLng === 105.88) {
-          this.map.setBearing((this.map.getBearing() + 120) % 360);
+          this.flightTargetBearing = (nextBearing + 120) % 360;
         }
-        this.map.setCenter([nextLng, nextLat]);
+        this.map.jumpTo({ center: [nextLng, nextLat], zoom: nextZoom, pitch: nextPitch, bearing: nextBearing });
       } else if (this.flightMode === "scan") {
         const ctr = this.flightScanCenter || { lat: cur.lat, lng: cur.lng };
         const radiusM = Math.max(180, Math.min(4500, altM * 0.55));
@@ -612,7 +632,7 @@ export class Satellite3DController {
         const targetLng = ctr.lng + (radiusM * Math.sin(this.flightScanAngle)) / (111320 * cosLat);
         const lookBearing = ((this.flightScanAngle * 180) / Math.PI + 270) % 360;
         speedMps = radiusM * omega;
-        this.map.jumpTo({ center: [targetLng, targetLat], bearing: lookBearing });
+        this.map.jumpTo({ center: [targetLng, targetLat], zoom: nextZoom, pitch: nextPitch, bearing: lookBearing });
       } else if (this.flightMode === "tour" && this.flightTourPoints.length >= 2) {
         const fromPt = this.flightTourPoints[this.flightTourIdx % this.flightTourPoints.length];
         const toPt = this.flightTourPoints[(this.flightTourIdx + 1) % this.flightTourPoints.length];
@@ -636,7 +656,7 @@ export class Satellite3DController {
         const peakBoost = Math.min(6500, segDistM * 0.28);
         const arcAlt = baseAlt + Math.sin(Math.PI * t) * peakBoost;
         const arcZoom = Satellite3DController.zoomFromAltitude(arcAlt, curLat);
-        this.map.jumpTo({ center: [curLng, curLat], zoom: arcZoom, bearing: desiredBrg });
+        this.map.jumpTo({ center: [curLng, curLat], zoom: arcZoom, pitch: nextPitch, bearing: desiredBrg });
       }
 
       if (now - this.flightLastEmit > 90 && this.callbacks.onFlightTelemetry) {
