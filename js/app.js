@@ -5,16 +5,21 @@ import {
   CAMAU_URBAN_RING,
   CATEGORIES,
   LANDMARKS,
+  POI_CATEGORIES,
   SPECTRUM_FILTERS,
   describeWeatherCode,
-  formatDMS
+  formatDMS,
+  uvLevelText,
+  weatherEmoji,
+  windDirectionText
 } from "./data.js";
 import { Satellite3DController } from "./globe3d.js";
 
 const STORAGE_KEYS = {
-  basemap: "camau_sat_basemap_v2",
-  filter: "camau_sat_filter_v2",
-  pins: "camau_sat_pins_v1"
+  basemap: "camau_sat_basemap_v3",
+  filter: "camau_sat_filter_v3",
+  pins: "camau_sat_pins_v1",
+  shapes: "camau_sat_shapes_v3"
 };
 
 const state = {
@@ -28,6 +33,7 @@ const state = {
   activeLandmarkId: "overview",
   cleanView: false,
   is3D: false,
+  style3D: "satellite",
   cssTiltFallback: false,
   tourActive: false,
   tourIndex: 0,
@@ -45,7 +51,10 @@ const state = {
   radarHost: "",
   radarIndex: 0,
   radarTimer: null,
-  userPins: loadUserPins()
+  poiActive: false,
+  poiCategoryId: null,
+  userPins: loadJsonArray(STORAGE_KEYS.pins),
+  savedShapes: loadJsonArray(STORAGE_KEYS.shapes)
 };
 
 const el = {
@@ -53,14 +62,30 @@ const el = {
   map: document.getElementById("map"),
   map3d: document.getElementById("map3d"),
   crosshair: document.getElementById("crosshair"),
+  btnWeather: document.getElementById("btnWeather"),
   weatherLine: document.getElementById("weatherLine"),
+  weatherPanel: document.getElementById("weatherPanel"),
+  btnCloseWeather: document.getElementById("btnCloseWeather"),
+  wEmoji: document.getElementById("wEmoji"),
+  wTemp: document.getElementById("wTemp"),
+  wDesc: document.getElementById("wDesc"),
+  wSunrise: document.getElementById("wSunrise"),
+  wSunset: document.getElementById("wSunset"),
+  wFeels: document.getElementById("wFeels"),
+  wHumidity: document.getElementById("wHumidity"),
+  wWind: document.getElementById("wWind"),
+  wUv: document.getElementById("wUv"),
+  hourlyStrip: document.getElementById("hourlyStrip"),
   btn3D: document.getElementById("btn3D"),
   btnSearch: document.getElementById("btnSearch"),
   btnLayers: document.getElementById("btnLayers"),
   btnRadar: document.getElementById("btnRadar"),
+  btnPoi: document.getElementById("btnPoi"),
   btnSwipe: document.getElementById("btnSwipe"),
   btnCorridors: document.getElementById("btnCorridors"),
+  btnShare: document.getElementById("btnShare"),
   btnPinCenter: document.getElementById("btnPinCenter"),
+  btnInstallPwa: document.getElementById("btnInstallPwa"),
   controls3D: document.getElementById("controls3D"),
   btnCompass: document.getElementById("btnCompass"),
   compassArrow: document.getElementById("compassArrow"),
@@ -68,6 +93,11 @@ const el = {
   pitchSlider: document.getElementById("pitchSlider"),
   pitchReadout: document.getElementById("pitchReadout"),
   btnOrbit: document.getElementById("btnOrbit"),
+  poiBar: document.getElementById("poiBar"),
+  poiStatus: document.getElementById("poiStatus"),
+  poiCategoryRow: document.getElementById("poiCategoryRow"),
+  poiResultStrip: document.getElementById("poiResultStrip"),
+  btnClosePoi: document.getElementById("btnClosePoi"),
   swipeOverlay: document.getElementById("swipeOverlay"),
   swipeHandle: document.getElementById("swipeHandle"),
   swipeLeftLabel: document.getElementById("swipeLeftLabel"),
@@ -84,6 +114,8 @@ const el = {
   measureValue: document.getElementById("measureValue"),
   radiusValue: document.getElementById("radiusValue"),
   btnUndoMeasure: document.getElementById("btnUndoMeasure"),
+  btnSaveShape: document.getElementById("btnSaveShape"),
+  btnExportGeoQuick: document.getElementById("btnExportGeoQuick"),
   btnClearMeasure: document.getElementById("btnClearMeasure"),
   btnClearRadius: document.getElementById("btnClearRadius"),
   searchPanel: document.getElementById("searchPanel"),
@@ -115,6 +147,8 @@ const el = {
   detailCoords: document.getElementById("detailCoords"),
   btnCloseDetail: document.getElementById("btnCloseDetail"),
   btnCopyDetailCoord: document.getElementById("btnCopyDetailCoord"),
+  btnDetailDirections: document.getElementById("btnDetailDirections"),
+  btnDetailShare: document.getElementById("btnDetailShare"),
   btnDetailZoom: document.getElementById("btnDetailZoom"),
   btnDetailNext: document.getElementById("btnDetailNext"),
   btnCopyCenterCoord: document.getElementById("btnCopyCenterCoord"),
@@ -124,16 +158,26 @@ const el = {
   landmarkStrip: document.getElementById("landmarkStrip"),
   pinModal: document.getElementById("pinModal"),
   pinAddPane: document.getElementById("pinAddPane"),
+  pinShapesPane: document.getElementById("pinShapesPane"),
   pinBackupPane: document.getElementById("pinBackupPane"),
   pinModalCoords: document.getElementById("pinModalCoords"),
   pinNameInput: document.getElementById("pinNameInput"),
   btnCopyModalDMS: document.getElementById("btnCopyModalDMS"),
   btnSavePin: document.getElementById("btnSavePin"),
   btnCancelPin: document.getElementById("btnCancelPin"),
+  shapeCountTab: document.getElementById("shapeCountTab"),
+  savedShapesList: document.getElementById("savedShapesList"),
   pinCountLabel: document.getElementById("pinCountLabel"),
+  shapeCountLabel: document.getElementById("shapeCountLabel"),
+  btnDownloadGeoJson: document.getElementById("btnDownloadGeoJson"),
   pinJsonArea: document.getElementById("pinJsonArea"),
   btnCopyJson: document.getElementById("btnCopyJson"),
   btnImportJson: document.getElementById("btnImportJson"),
+  shapeModal: document.getElementById("shapeModal"),
+  shapeModalSummary: document.getElementById("shapeModalSummary"),
+  shapeNameInput: document.getElementById("shapeNameInput"),
+  btnCancelShape: document.getElementById("btnCancelShape"),
+  btnConfirmSaveShape: document.getElementById("btnConfirmSaveShape"),
   toast: document.getElementById("toast")
 };
 
@@ -142,14 +186,17 @@ let activeTileLayer = null;
 let compareTileLayer = null;
 let radarTileLayer = null;
 let markerLayer;
+let poiLayer;
 let corridorLayer;
 let measureLayer;
+let savedShapeLayer;
 let radiusLayer;
 let gpsLayer;
 let toastTimer = null;
 let markerMap = new Map();
 let pendingPinCoords = null;
 let currentDetailPlace = null;
+let deferredInstallPrompt = null;
 
 const globe3D = new Satellite3DController("map3d", {
   onCameraChange: ({ lat, lng, zoom, pitch, bearing }) => {
@@ -167,9 +214,9 @@ const globe3D = new Satellite3DController("map3d", {
   }
 });
 
-function loadUserPins() {
+function loadJsonArray(key) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.pins);
+    const raw = localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -177,15 +224,15 @@ function loadUserPins() {
   }
 }
 
-function saveUserPins() {
+function saveJson(key, value) {
   try {
-    localStorage.setItem(STORAGE_KEYS.pins, JSON.stringify(state.userPins));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Bỏ qua nếu bộ nhớ đầy
   }
 }
 
-function showToast(msg, duration = 2400) {
+function showToast(msg, duration = 2500) {
   el.toast.textContent = msg;
   el.toast.classList.remove("hidden");
   clearTimeout(toastTimer);
@@ -226,6 +273,12 @@ function getCurrentCenter() {
   return { lat: c.lat, lng: c.lng };
 }
 
+function getCurrentZoom() {
+  if (state.is3D && !state.cssTiltFallback) return globe3D.getZoomAsLeaflet();
+  return map.getZoom();
+}
+
+/* ---------- KHỞI TẠO BẢN ĐỒ & DEEP LINK ---------- */
 function initMap() {
   map = L.map("map", {
     center: CAMAU_OVERVIEW.center,
@@ -243,7 +296,9 @@ function initMap() {
   map.getPane("radarPane").style.zIndex = 280;
 
   markerLayer = L.layerGroup().addTo(map);
+  poiLayer = L.layerGroup().addTo(map);
   corridorLayer = L.layerGroup();
+  savedShapeLayer = L.layerGroup().addTo(map);
   measureLayer = L.layerGroup().addTo(map);
   radiusLayer = L.layerGroup().addTo(map);
   gpsLayer = L.layerGroup().addTo(map);
@@ -272,9 +327,276 @@ function initMap() {
   renderBasemapOptions();
   renderFilterOptions();
   renderSwipeSelect();
+  renderPoiCategories();
+  renderSavedShapesOnMap();
   fetchCaMauWeather();
+  applyDeepLinkFromUrl();
+  registerPwa();
 }
 
+function applyDeepLinkFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const lat = parseFloat(params.get("lat"));
+  const lng = parseFloat(params.get("lng"));
+  const z = parseInt(params.get("z"), 10);
+  const mode = params.get("mode");
+  const label = params.get("label");
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+  const zoom = Number.isFinite(z) ? Math.min(20, Math.max(9, z)) : 16;
+  map.setView([lat, lng], zoom, { animate: false });
+  renderTelemetry(lat, lng, zoom);
+
+  const sharedPlace = {
+    id: "shared_link",
+    icon: "🔗",
+    name: label || "Vị trí được chia sẻ",
+    tag: "LIÊN KẾT TỌA ĐỘ",
+    lat,
+    lng,
+    zoom,
+    closeZoom: 18,
+    desc: `Mở trực tiếp từ link chia sẻ · Tọa độ DMS: ${formatDMS(lat, lng)}.`
+  };
+  openDetailCard(sharedPlace);
+
+  if (mode === "3d") {
+    setTimeout(() => toggle3D(true), 250);
+  }
+  showToast(`Đã mở vị trí: ${sharedPlace.name}`, 3000);
+}
+
+async function shareLocation(place = null) {
+  const lat = place ? place.lat : getCurrentCenter().lat;
+  const lng = place ? place.lng : getCurrentCenter().lng;
+  const z = place ? (place.zoom || 17) : getCurrentZoom();
+  const label = place ? place.name : "TP. Cà Mau (Vệ tinh)";
+
+  const base = window.location.href.split("?")[0].split("#")[0];
+  const url = `${base}?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}&z=${z}&mode=${state.is3D ? "3d" : "2d"}&label=${encodeURIComponent(label)}`;
+  const shareText = `${label} (${lat.toFixed(5)}, ${lng.toFixed(5)}) — Xem trên Cà Mau Satellite Pro`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: label, text: shareText, url });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+  await copyText(url, "Đã sao chép link chia sẻ đúng vị trí!");
+}
+
+/* ---------- PWA ĐĂNG KÝ & CÀI APP ---------- */
+function registerPwa() {
+  if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+  window.addEventListener("beforeinstallprompt", (ev) => {
+    ev.preventDefault();
+    deferredInstallPrompt = ev;
+    el.btnInstallPwa.classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    el.btnInstallPwa.classList.add("hidden");
+    showToast("Đã cài Cà Mau Satellite lên màn hình chính!");
+  });
+}
+
+/* ---------- THỜI TIẾT 24H, UV & MẶT TRỜI ---------- */
+async function fetchCaMauWeather() {
+  try {
+    const url =
+      "https://api.open-meteo.com/v1/forecast?latitude=9.1768&longitude=105.1524" +
+      "&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,weather_code,uv_index" +
+      "&hourly=temperature_2m,precipitation_probability,weather_code" +
+      "&daily=sunrise,sunset,uv_index_max" +
+      "&forecast_days=2&timezone=Asia%2FBangkok";
+    const res = await fetch(url);
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    const cur = data.current;
+    if (!cur || typeof cur.temperature_2m !== "number") throw new Error();
+
+    const desc = describeWeatherCode(cur.weather_code);
+    const emoji = weatherEmoji(cur.weather_code);
+    el.weatherLine.textContent = `${emoji} ${Math.round(cur.temperature_2m)}°C · ${desc} · Gió ${Math.round(cur.wind_speed_10m)} km/h`;
+
+    el.wEmoji.textContent = emoji;
+    el.wTemp.textContent = `${Math.round(cur.temperature_2m)}°C`;
+    el.wDesc.textContent = desc;
+    el.wFeels.textContent = `${Math.round(cur.apparent_temperature)}°C`;
+    el.wHumidity.textContent = `${Math.round(cur.relative_humidity_2m)}%`;
+    el.wWind.textContent = `${Math.round(cur.wind_speed_10m)} km/h ${windDirectionText(cur.wind_direction_10m)}`;
+    const uvVal = typeof cur.uv_index === "number" ? cur.uv_index : 0;
+    el.wUv.textContent = `${uvVal.toFixed(1)} (${uvLevelText(uvVal)})`;
+
+    if (data.daily && data.daily.sunrise && data.daily.sunrise[0]) {
+      el.wSunrise.textContent = `🌅 ${data.daily.sunrise[0].slice(11, 16)}`;
+      el.wSunset.textContent = `🌇 ${data.daily.sunset[0].slice(11, 16)}`;
+    }
+
+    if (data.hourly && Array.isArray(data.hourly.time)) {
+      const nowIsoHour = cur.time.slice(0, 13);
+      let startIdx = data.hourly.time.findIndex((t) => t.startsWith(nowIsoHour));
+      if (startIdx < 0) startIdx = 0;
+
+      el.hourlyStrip.innerHTML = "";
+      for (let i = startIdx; i < Math.min(startIdx + 24, data.hourly.time.length); i++) {
+        const hh = data.hourly.time[i].slice(11, 16);
+        const hTemp = Math.round(data.hourly.temperature_2m[i]);
+        const hRain = data.hourly.precipitation_probability[i] ?? 0;
+        const hIcon = weatherEmoji(data.hourly.weather_code[i]);
+        const card = document.createElement("div");
+        card.className = "hour-card";
+        card.innerHTML = `
+          <span class="h-time">${i === startIdx ? "Hiện tại" : hh}</span>
+          <span class="h-icon">${hIcon}</span>
+          <span class="h-temp">${hTemp}°</span>
+          <span class="h-rain">💧${hRain}%</span>
+        `;
+        el.hourlyStrip.appendChild(card);
+      }
+    }
+    return;
+  } catch {
+    el.weatherLine.textContent = "Vệ tinh HD · 9.18°N 105.15°E";
+  }
+}
+
+/* ---------- QUÉT TIỆN ÍCH THẬT XUNG QUANH (OVERPASS OSM) ---------- */
+function renderPoiCategories() {
+  el.poiCategoryRow.innerHTML = "";
+  POI_CATEGORIES.forEach((cat) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `poi-cat-btn ${cat.id === state.poiCategoryId ? "active" : ""}`;
+    btn.textContent = `${cat.icon} ${cat.label}`;
+    btn.addEventListener("click", () => scanPoiCategory(cat));
+    el.poiCategoryRow.appendChild(btn);
+  });
+}
+
+function togglePoi(force) {
+  const next = typeof force === "boolean" ? force : !state.poiActive;
+  if (next && state.is3D) toggle3D(false);
+
+  state.poiActive = next;
+  el.btnPoi.classList.toggle("active", next);
+  el.poiBar.classList.toggle("hidden", !next);
+
+  if (next) {
+    closePanels();
+    if (state.swipeActive) toggleSwipe(false);
+    if (state.radarActive) toggleRadar(false);
+    if (state.measureActive) toggleMeasure(false);
+  } else {
+    poiLayer.clearLayers();
+    state.poiCategoryId = null;
+    el.poiResultStrip.classList.add("hidden");
+    el.poiResultStrip.innerHTML = "";
+    el.poiStatus.textContent = "Chọn loại tiện ích để quét quanh tâm";
+    renderPoiCategories();
+  }
+}
+
+async function scanPoiCategory(cat) {
+  state.poiCategoryId = cat.id;
+  renderPoiCategories();
+  poiLayer.clearLayers();
+  el.poiResultStrip.classList.add("hidden");
+
+  const center = map.getCenter();
+  const radius = map.getZoom() <= 13 ? 3500 : 1800;
+  el.poiStatus.textContent = `Đang quét ${cat.label} trong bán kính ${(radius / 1000).toFixed(1)} km…`;
+
+  const query = `[out:json][timeout:12];(node${cat.filter}(around:${radius},${center.lat},${center.lng});way${cat.filter}(around:${radius},${center.lat},${center.lng}););out center 35;`;
+  const endpoints = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter"
+  ];
+
+  let elements = null;
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        body: `data=${encodeURIComponent(query)}`,
+        headers: { "Content-Type": "application/x-www-form-urlencoded" }
+      });
+      if (res.ok) {
+        const json = await res.json();
+        elements = json.elements || [];
+        break;
+      }
+    } catch {
+      // Thử endpoint tiếp theo
+    }
+  }
+
+  if (!elements) {
+    el.poiStatus.textContent = "Máy chủ OSM đang bận — thử lại sau vài giây";
+    showToast("Không kết nối được Overpass OSM");
+    return;
+  }
+
+  const items = elements
+    .map((item, idx) => {
+      const lat = item.lat ?? (item.center && item.center.lat);
+      const lng = item.lon ?? (item.center && item.center.lon);
+      if (typeof lat !== "number" || typeof lng !== "number") return null;
+      const tags = item.tags || {};
+      const name = tags.name || tags["name:vi"] || tags.brand || `${cat.label} #${idx + 1}`;
+      const addr = [tags["addr:housenumber"], tags["addr:street"], tags["addr:suburb"]].filter(Boolean).join(" ");
+      const dist = map.distance(center, [lat, lng]);
+      return {
+        id: `poi_${item.id}`,
+        icon: cat.icon,
+        name,
+        tag: `${cat.label.toUpperCase()} · CÁCH ${formatDistance(dist).toUpperCase()}`,
+        lat,
+        lng,
+        zoom: 18,
+        closeZoom: 19,
+        dist,
+        desc: addr ? `Địa chỉ: ${addr}. Khoảng cách từ tâm hiện tại: ${formatDistance(dist)}.` : `Dữ liệu thực tế OpenStreetMap · Cách tâm màn hình ${formatDistance(dist)}.`
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 24);
+
+  if (!items.length) {
+    el.poiStatus.textContent = `Không thấy ${cat.label} trong ${(radius / 1000).toFixed(1)} km quanh tâm`;
+    return;
+  }
+
+  el.poiStatus.textContent = `Tìm thấy ${items.length} ${cat.label} gần nhất`;
+  el.poiResultStrip.innerHTML = "";
+  el.poiResultStrip.classList.remove("hidden");
+
+  items.forEach((poi) => {
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="poi-marker" style="background:${cat.color}">${cat.icon}</div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    });
+    const m = L.marker([poi.lat, poi.lng], { icon }).addTo(poiLayer);
+    m.on("click", () => focusPlace(poi, true));
+
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "poi-card";
+    card.innerHTML = `<strong>${poi.icon} ${poi.name}</strong><span>Cách ${formatDistance(poi.dist)}</span>`;
+    card.addEventListener("click", () => focusPlace(poi, true));
+    el.poiResultStrip.appendChild(card);
+  });
+}
+
+/* ---------- NGUỒN ẢNH & QUANG PHỔ ---------- */
 function applyBasemap(id, notify = true) {
   const cfg = BASEMAPS.find((b) => b.id === id) || BASEMAPS[0];
   state.basemapId = cfg.id;
@@ -342,6 +664,7 @@ function renderFilterOptions() {
   });
 }
 
+/* ---------- KÉO RÈM SO SÁNH ---------- */
 function renderSwipeSelect() {
   el.swipeRightSelect.innerHTML = "";
   BASEMAPS.forEach((b) => {
@@ -390,6 +713,7 @@ function toggleSwipe(force) {
     closePanels();
     if (state.measureActive) toggleMeasure(false);
     if (state.radarActive) toggleRadar(false);
+    if (state.poiActive) togglePoi(false);
     mountCompareLayer();
     showToast("Kéo thanh giữa để so sánh 2 nguồn ảnh");
   } else if (compareTileLayer) {
@@ -412,27 +736,20 @@ function initSwipeDragging() {
     el.swipeHandle.setPointerCapture(ev.pointerId);
     moveToClientX(ev.clientX);
   });
-
   el.swipeHandle.addEventListener("pointermove", (ev) => {
     if (!dragging) return;
     moveToClientX(ev.clientX);
   });
-
   const endDrag = () => { dragging = false; };
   el.swipeHandle.addEventListener("pointerup", endDrag);
   el.swipeHandle.addEventListener("pointercancel", endDrag);
-
   el.swipeHandle.addEventListener("keydown", (ev) => {
-    if (ev.key === "ArrowLeft") {
-      state.swipeRatio = Math.max(0.08, state.swipeRatio - 0.04);
-      updateSwipeClip();
-    } else if (ev.key === "ArrowRight") {
-      state.swipeRatio = Math.min(0.92, state.swipeRatio + 0.04);
-      updateSwipeClip();
-    }
+    if (ev.key === "ArrowLeft") { state.swipeRatio = Math.max(0.08, state.swipeRatio - 0.04); updateSwipeClip(); }
+    else if (ev.key === "ArrowRight") { state.swipeRatio = Math.min(0.92, state.swipeRatio + 0.04); updateSwipeClip(); }
   });
 }
 
+/* ---------- ĐO KHOẢNG CÁCH, DIỆN TÍCH, BÁN KÍNH & LƯU VÙNG ĐO ---------- */
 function toggleMeasure(force) {
   const next = typeof force === "boolean" ? force : !state.measureActive;
   if (next && state.is3D) toggle3D(false);
@@ -445,6 +762,7 @@ function toggleMeasure(force) {
     closePanels();
     if (state.swipeActive) toggleSwipe(false);
     if (state.radarActive) toggleRadar(false);
+    if (state.poiActive) togglePoi(false);
     if (state.tourActive) stopTour(false);
     el.detailCard.classList.add("hidden");
     setMeasureMode(state.measureMode);
@@ -475,9 +793,8 @@ function setMeasureMode(mode) {
 
 function handleMapClick(ev) {
   if (!state.measureActive) return;
-  if (state.measureMode === "radius") {
-    drawRadiusAt(ev.latlng);
-  } else {
+  if (state.measureMode === "radius") drawRadiusAt(ev.latlng);
+  else {
     state.measurePoints.push(ev.latlng);
     redrawMeasure();
   }
@@ -506,6 +823,22 @@ function formatArea(sqM) {
   return `${Math.round(sqM).toLocaleString("vi-VN")} m²`;
 }
 
+function getCurrentMeasureMetric() {
+  const pts = state.measurePoints;
+  if (state.measureMode === "distance" && pts.length >= 2) {
+    let dist = 0;
+    for (let i = 1; i < pts.length; i++) dist += map.distance(pts[i - 1], pts[i]);
+    return { valid: true, type: "distance", label: `Chiều dài ${formatDistance(dist)}`, dist };
+  }
+  if (state.measureMode === "area" && pts.length >= 3) {
+    const area = computeGeodesicArea(pts);
+    let perim = 0;
+    for (let i = 0; i < pts.length; i++) perim += map.distance(pts[i], pts[(i + 1) % pts.length]);
+    return { valid: true, type: "area", label: `${formatArea(area)} · Chu vi ${formatDistance(perim)}`, area, perim };
+  }
+  return { valid: false };
+}
+
 function redrawMeasure() {
   measureLayer.clearLayers();
   const pts = state.measurePoints;
@@ -523,47 +856,141 @@ function redrawMeasure() {
   });
 
   if (state.measureMode === "distance") {
-    if (pts.length >= 2) {
-      L.polyline(pts, { color: "#facc15", weight: 3, dashArray: "7 6" }).addTo(measureLayer);
-    }
-    if (pts.length === 0) {
-      el.measureValue.textContent = "Chạm bản đồ thả điểm đo chiều dài";
-    } else if (pts.length === 1) {
-      el.measureValue.textContent = "Đã đặt 1 điểm · Chạm điểm tiếp theo";
-    } else {
-      let dist = 0;
-      for (let i = 1; i < pts.length; i++) dist += map.distance(pts[i - 1], pts[i]);
-      el.measureValue.textContent = `Chiều dài: ${formatDistance(dist)} (${pts.length} điểm)`;
+    if (pts.length >= 2) L.polyline(pts, { color: "#facc15", weight: 3, dashArray: "7 6" }).addTo(measureLayer);
+    if (pts.length === 0) el.measureValue.textContent = "Chạm bản đồ thả điểm đo chiều dài";
+    else if (pts.length === 1) el.measureValue.textContent = "Đã đặt 1 điểm · Chạm điểm tiếp theo";
+    else {
+      const m = getCurrentMeasureMetric();
+      el.measureValue.textContent = `${m.label} (${pts.length} điểm)`;
     }
   } else if (state.measureMode === "area") {
-    if (pts.length === 2) {
-      L.polyline(pts, { color: "#38bdf8", weight: 2.5, dashArray: "5 5" }).addTo(measureLayer);
-    } else if (pts.length >= 3) {
-      L.polygon(pts, {
-        color: "#38bdf8",
-        weight: 2.5,
-        fillColor: "#38bdf8",
-        fillOpacity: 0.24
-      }).addTo(measureLayer);
+    if (pts.length === 2) L.polyline(pts, { color: "#38bdf8", weight: 2.5, dashArray: "5 5" }).addTo(measureLayer);
+    else if (pts.length >= 3) {
+      L.polygon(pts, { color: "#38bdf8", weight: 2.5, fillColor: "#38bdf8", fillOpacity: 0.24 }).addTo(measureLayer);
     }
-
-    if (pts.length < 3) {
-      el.measureValue.textContent = `Đã chấm ${pts.length}/3 điểm để tạo vùng đo diện tích`;
-    } else {
-      const area = computeGeodesicArea(pts);
-      let perim = 0;
-      for (let i = 0; i < pts.length; i++) {
-        perim += map.distance(pts[i], pts[(i + 1) % pts.length]);
-      }
-      el.measureValue.textContent = `Diện tích: ${formatArea(area)} · Chu vi ${formatDistance(perim)}`;
-    }
+    if (pts.length < 3) el.measureValue.textContent = `Đã chấm ${pts.length}/3 điểm để tạo vùng đo diện tích`;
+    else el.measureValue.textContent = `Diện tích: ${getCurrentMeasureMetric().label}`;
   }
+
+  const canSave = getCurrentMeasureMetric().valid;
+  el.btnSaveShape.classList.toggle("hidden", !canSave);
+  el.btnExportGeoQuick.classList.toggle("hidden", !canSave);
 }
 
 function clearMeasurePoints() {
   state.measurePoints = [];
   measureLayer.clearLayers();
+  el.btnSaveShape.classList.add("hidden");
+  el.btnExportGeoQuick.classList.add("hidden");
   if (state.measureActive && state.measureMode !== "radius") redrawMeasure();
+}
+
+function openSaveShapeModal() {
+  const m = getCurrentMeasureMetric();
+  if (!m.valid) return;
+  el.shapeModalSummary.textContent = m.label;
+  el.shapeNameInput.value = "";
+  el.shapeModal.classList.remove("hidden");
+  setTimeout(() => el.shapeNameInput.focus(), 50);
+}
+
+function confirmSaveShape() {
+  const m = getCurrentMeasureMetric();
+  if (!m.valid) return;
+  const name = el.shapeNameInput.value.trim() || (m.type === "area" ? `Vùng đo #${state.savedShapes.length + 1}` : `Tuyến đo #${state.savedShapes.length + 1}`);
+  const shape = {
+    id: `shape_${Date.now()}`,
+    name,
+    type: m.type,
+    summary: m.label,
+    coords: state.measurePoints.map((p) => [Number(p.lat.toFixed(6)), Number(p.lng.toFixed(6))]),
+    createdAt: new Date().toISOString()
+  };
+  state.savedShapes.unshift(shape);
+  saveJson(STORAGE_KEYS.shapes, state.savedShapes);
+  el.shapeModal.classList.add("hidden");
+  renderSavedShapesOnMap();
+  showToast(`Đã lưu: ${name}`);
+}
+
+function renderSavedShapesOnMap() {
+  savedShapeLayer.clearLayers();
+  state.savedShapes.forEach((sh) => {
+    if (!Array.isArray(sh.coords) || sh.coords.length < 2) return;
+    if (sh.type === "area" && sh.coords.length >= 3) {
+      L.polygon(sh.coords, {
+        color: "#34d399",
+        weight: 2,
+        fillColor: "#34d399",
+        fillOpacity: 0.18
+      })
+        .bindTooltip(`${sh.name} (${sh.summary})`, { sticky: true, className: "corridor-label" })
+        .addTo(savedShapeLayer);
+    } else {
+      L.polyline(sh.coords, { color: "#f59e0b", weight: 3 })
+        .bindTooltip(`${sh.name} (${sh.summary})`, { sticky: true, className: "corridor-label" })
+        .addTo(savedShapeLayer);
+    }
+  });
+}
+
+function buildGeoJsonCollection(includeActiveDraft = false) {
+  const features = [];
+
+  state.userPins.forEach((pin) => {
+    features.push({
+      type: "Feature",
+      properties: { name: pin.name, category: "pin", dms: formatDMS(pin.lat, pin.lng) },
+      geometry: { type: "Point", coordinates: [pin.lng, pin.lat] }
+    });
+  });
+
+  const pushShapeFeature = (name, type, summary, coordsLatLng) => {
+    if (type === "area" && coordsLatLng.length >= 3) {
+      const ring = coordsLatLng.map(([la, ln]) => [ln, la]);
+      ring.push(ring[0]);
+      features.push({
+        type: "Feature",
+        properties: { name, kind: "area", summary },
+        geometry: { type: "Polygon", coordinates: [ring] }
+      });
+    } else if (coordsLatLng.length >= 2) {
+      features.push({
+        type: "Feature",
+        properties: { name, kind: "distance", summary },
+        geometry: { type: "LineString", coordinates: coordsLatLng.map(([la, ln]) => [ln, la]) }
+      });
+    }
+  };
+
+  state.savedShapes.forEach((sh) => pushShapeFeature(sh.name, sh.type, sh.summary, sh.coords));
+
+  if (includeActiveDraft) {
+    const m = getCurrentMeasureMetric();
+    if (m.valid) {
+      pushShapeFeature("Đo hiện tại", m.type, m.label, state.measurePoints.map((p) => [p.lat, p.lng]));
+    }
+  }
+
+  return { type: "FeatureCollection", features };
+}
+
+function downloadGeoJson(includeActiveDraft = false) {
+  const fc = buildGeoJsonCollection(includeActiveDraft);
+  if (!fc.features.length) {
+    showToast("Chưa có điểm ghim hoặc vùng đo nào để xuất");
+    return;
+  }
+  const blob = new Blob([JSON.stringify(fc, null, 2)], { type: "application/geo+json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `camau-satellite-${new Date().toISOString().slice(0, 10)}.geojson`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Đã tải file .geojson (${fc.features.length} đối tượng)`);
 }
 
 function drawRadiusAt(latlng) {
@@ -571,32 +998,13 @@ function drawRadiusAt(latlng) {
   radiusLayer.clearLayers();
   const radiusM = state.radiusKm * 1000;
 
-  L.circle(latlng, {
-    radius: radiusM,
-    color: "#38bdf8",
-    weight: 2,
-    fillColor: "#38bdf8",
-    fillOpacity: 0.14
-  }).addTo(radiusLayer);
-
+  L.circle(latlng, { radius: radiusM, color: "#38bdf8", weight: 2, fillColor: "#38bdf8", fillOpacity: 0.14 }).addTo(radiusLayer);
   if (state.radiusKm >= 3) {
-    L.circle(latlng, {
-      radius: radiusM / 2,
-      color: "#7dd3fc",
-      weight: 1.2,
-      dashArray: "5 6",
-      fillOpacity: 0
-    }).addTo(radiusLayer);
+    L.circle(latlng, { radius: radiusM / 2, color: "#7dd3fc", weight: 1.2, dashArray: "5 6", fillOpacity: 0 }).addTo(radiusLayer);
   }
-
   L.marker(latlng, {
     interactive: false,
-    icon: L.divIcon({
-      className: "",
-      html: '<div class="measure-dot"></div>',
-      iconSize: [12, 12],
-      iconAnchor: [6, 6]
-    })
+    icon: L.divIcon({ className: "", html: '<div class="measure-dot"></div>', iconSize: [12, 12], iconAnchor: [6, 6] })
   }).addTo(radiusLayer);
 
   const areaKm2 = (Math.PI * state.radiusKm * state.radiusKm).toFixed(1);
@@ -609,6 +1017,7 @@ function clearRadiusRings() {
   el.radiusValue.textContent = "Chọn bán kính hoặc chạm bản đồ để đặt tâm";
 }
 
+/* ---------- RADAR MƯA ---------- */
 async function toggleRadar(force) {
   const next = typeof force === "boolean" ? force : !state.radarActive;
   if (next && state.is3D) toggle3D(false);
@@ -621,16 +1030,12 @@ async function toggleRadar(force) {
     closePanels();
     if (state.swipeActive) toggleSwipe(false);
     if (state.measureActive) toggleMeasure(false);
-    if (map.getZoom() > 13) {
-      map.flyTo(map.getCenter(), 11, { duration: 0.8 });
-    }
+    if (state.poiActive) togglePoi(false);
+    if (map.getZoom() > 13) map.flyTo(map.getCenter(), 11, { duration: 0.8 });
     await loadRainViewer();
   } else {
     stopRadarPlayback();
-    if (radarTileLayer) {
-      map.removeLayer(radarTileLayer);
-      radarTileLayer = null;
-    }
+    if (radarTileLayer) { map.removeLayer(radarTileLayer); radarTileLayer = null; }
   }
 }
 
@@ -638,19 +1043,16 @@ async function loadRainViewer() {
   el.radarTimeLabel.textContent = "Đang đồng bộ radar mưa…";
   try {
     const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
-    if (!res.ok) throw new Error("radar fetch fail");
+    if (!res.ok) throw new Error();
     const data = await res.json();
-    const past = (data.radar && data.radar.past) || [];
-    const nowcast = (data.radar && data.radar.nowcast) || [];
-    const frames = [...past, ...nowcast];
-    if (!frames.length) throw new Error("no frames");
+    const frames = [...((data.radar && data.radar.past) || []), ...((data.radar && data.radar.nowcast) || [])];
+    if (!frames.length) throw new Error();
 
     state.radarHost = data.host || "https://tilecache.rainviewer.com";
     state.radarFrames = frames;
     state.radarIndex = frames.length - 1;
     el.radarSlider.max = String(frames.length - 1);
     el.radarSlider.value = String(state.radarIndex);
-
     showRadarFrame(state.radarIndex);
     state.radarPlaying = true;
     startRadarPlayback();
@@ -686,8 +1088,7 @@ function startRadarPlayback() {
   el.btnRadarPlay.textContent = "Tạm dừng";
   state.radarTimer = setInterval(() => {
     if (!state.radarActive || !state.radarFrames.length) return;
-    const next = (state.radarIndex + 1) % state.radarFrames.length;
-    showRadarFrame(next);
+    showRadarFrame((state.radarIndex + 1) % state.radarFrames.length);
   }, 850);
 }
 
@@ -696,6 +1097,7 @@ function stopRadarPlayback() {
   el.btnRadarPlay.textContent = "Phát lại";
 }
 
+/* ---------- CHẾ ĐỘ 3D (VỆ TINH 3D / KHỐI NHÀ 3D + MARKERS 3D) ---------- */
 function toggle3D(force) {
   const next = typeof force === "boolean" ? force : !state.is3D;
   if (next === state.is3D) return;
@@ -705,16 +1107,21 @@ function toggle3D(force) {
     if (state.swipeActive) toggleSwipe(false);
     if (state.measureActive) toggleMeasure(false);
     if (state.radarActive) toggleRadar(false);
+    if (state.poiActive) togglePoi(false);
 
     const c = map.getCenter();
-    const ok = globe3D.enter(c, map.getZoom());
+    const ok = globe3D.enter(c, map.getZoom(), getAllPlaces(), state.activeLandmarkId, (place) => {
+      if (state.tourActive) stopTour(false);
+      focusPlace(place, true);
+    });
     state.is3D = true;
     el.btn3D.classList.add("active");
 
     if (ok) {
       state.cssTiltFallback = false;
+      globe3D.setMarkersVisible(state.showMarkers);
       el.controls3D.classList.remove("hidden");
-      showToast("Chế độ 3D WebGL · Kéo 2 ngón xoay hoặc bật Orbit 360°");
+      showToast("Chế độ 3D · Đổi Vệ tinh 3D / Khối nhà 3D hoặc bật Orbit 360°");
     } else {
       state.cssTiltFallback = true;
       el.map.classList.add("css-tilt-3d");
@@ -739,6 +1146,7 @@ function toggle3D(force) {
   }
 }
 
+/* ---------- TUYẾN HUYẾT MẠCH & ĐỊA DANH ---------- */
 function buildCorridors() {
   L.polygon(CAMAU_URBAN_RING, {
     color: "#38bdf8",
@@ -760,18 +1168,8 @@ function buildCorridors() {
     }).addTo(corridorLayer);
 
     const mid = route.coords[Math.floor(route.coords.length / 2)];
-    line.bindTooltip(route.name, {
-      permanent: false,
-      sticky: true,
-      className: "corridor-label"
-    });
-    L.circleMarker(mid, {
-      radius: 4,
-      color: "#fff",
-      weight: 1.5,
-      fillColor: route.color,
-      fillOpacity: 1
-    })
+    line.bindTooltip(route.name, { permanent: false, sticky: true, className: "corridor-label" });
+    L.circleMarker(mid, { radius: 4, color: "#fff", weight: 1.5, fillColor: route.color, fillOpacity: 1 })
       .bindTooltip(route.name, { permanent: true, direction: "top", offset: [0, -5], className: "corridor-label" })
       .addTo(corridorLayer);
   });
@@ -782,7 +1180,6 @@ function toggleCorridors(force) {
   state.showCorridors = next;
   el.btnCorridors.classList.toggle("active", next);
   el.chkCorridors.checked = next;
-
   if (next) {
     corridorLayer.addTo(map);
     if (state.is3D) toggle3D(false);
@@ -830,7 +1227,7 @@ function renderLandmarks() {
     empty.type = "button";
     empty.className = "landmark-pill";
     empty.textContent = "Chưa có điểm ghim · Chạm 📌 để lưu tọa độ";
-    empty.addEventListener("click", openPinModal);
+    empty.addEventListener("click", () => openPinModal("add"));
     el.landmarkStrip.appendChild(empty);
   } else {
     list.forEach((place) => {
@@ -873,10 +1270,7 @@ function renderLandmarks() {
     marker.on("click", () => {
       if (state.measureActive) {
         if (state.measureMode === "radius") drawRadiusAt(L.latLng(place.lat, place.lng));
-        else {
-          state.measurePoints.push(L.latLng(place.lat, place.lng));
-          redrawMeasure();
-        }
+        else { state.measurePoints.push(L.latLng(place.lat, place.lng)); redrawMeasure(); }
         return;
       }
       if (state.tourActive) stopTour(false);
@@ -885,19 +1279,32 @@ function renderLandmarks() {
     if (state.showMarkers) marker.addTo(markerLayer);
     markerMap.set(place.id, marker);
   });
+
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.syncMarkers(markerTargets, state.activeLandmarkId, (place) => {
+      if (state.tourActive) stopTour(false);
+      focusPlace(place, true);
+    });
+    globe3D.setMarkersVisible(state.showMarkers);
+  }
+}
+
+function openDetailCard(place) {
+  currentDetailPlace = place;
+  el.detailTag.textContent = place.tag || "GHIM CÁ NHÂN";
+  el.detailTitle.textContent = place.name;
+  el.detailDesc.textContent = place.desc || "Tọa độ bạn đã lưu trên bản đồ vệ tinh TP. Cà Mau.";
+  el.detailCoords.textContent = `${place.lat.toFixed(4)}° N, ${place.lng.toFixed(4)}° E`;
+  el.btnDetailDirections.href = `https://www.google.com/maps/dir/?api=1&destination=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
+  el.detailCard.classList.remove("hidden");
 }
 
 function focusPlace(place, openCard = true) {
   state.activeLandmarkId = place.id;
-  currentDetailPlace = place;
-
   if (state.is3D && !state.cssTiltFallback) {
     globe3D.flyTo(place.lat, place.lng, place.zoom || 16);
   } else {
-    map.flyTo([place.lat, place.lng], place.zoom || 16, {
-      duration: 1.2,
-      easeLinearity: 0.25
-    });
+    map.flyTo([place.lat, place.lng], place.zoom || 16, { duration: 1.2, easeLinearity: 0.25 });
   }
 
   document.querySelectorAll(".landmark-pill").forEach((p) => {
@@ -911,15 +1318,10 @@ function focusPlace(place, openCard = true) {
     if (node) node.classList.toggle("is-active", id === place.id);
   });
 
-  if (openCard) {
-    el.detailTag.textContent = place.tag || "GHIM CÁ NHÂN";
-    el.detailTitle.textContent = place.name;
-    el.detailDesc.textContent = place.desc || "Tọa độ bạn đã lưu trên bản đồ vệ tinh TP. Cà Mau.";
-    el.detailCoords.textContent = `${place.lat.toFixed(4)}° N, ${place.lng.toFixed(4)}° E`;
-    el.detailCard.classList.remove("hidden");
-  }
+  if (openCard) openDetailCard(place);
 }
 
+/* ---------- GPS, TELEMETRY, MODAL GHIM / VÙNG ĐO / GEOJSON ---------- */
 function locateUserGPS() {
   if (!navigator.geolocation) {
     showToast("Trình duyệt không hỗ trợ định vị GPS");
@@ -941,19 +1343,12 @@ function locateUserGPS() {
         fillOpacity: 0.16
       }).addTo(gpsLayer);
       L.marker([lat, lng], {
-        icon: L.divIcon({
-          className: "",
-          html: '<div class="gps-dot"></div>',
-          iconSize: [14, 14],
-          iconAnchor: [7, 7]
-        })
+        icon: L.divIcon({ className: "", html: '<div class="gps-dot"></div>', iconSize: [14, 14], iconAnchor: [7, 7] })
       }).addTo(gpsLayer);
 
-      if (state.is3D && !state.cssTiltFallback) {
-        globe3D.flyTo(lat, lng, 17);
-      } else {
-        map.flyTo([lat, lng], 17, { duration: 1.2 });
-      }
+      if (state.is3D && !state.cssTiltFallback) globe3D.flyTo(lat, lng, 17);
+      else map.flyTo([lat, lng], 17, { duration: 1.2 });
+
       const distToCenter = map.distance([lat, lng], CAMAU_OVERVIEW.center);
       showToast(`Vị trí của bạn · Cách trung tâm Cà Mau ${formatDistance(distToCenter)}`, 3200);
     },
@@ -976,22 +1371,42 @@ function renderTelemetry(lat, lng, zoom) {
   el.altReadout.textContent = `${altText} · Z${zoom}`;
 }
 
-async function fetchCaMauWeather() {
-  try {
-    const url =
-      "https://api.open-meteo.com/v1/forecast?latitude=9.1768&longitude=105.1524&current=temperature_2m,wind_speed_10m,weather_code&timezone=Asia%2FBangkok";
-    const res = await fetch(url);
-    if (!res.ok) throw new Error();
-    const data = await res.json();
-    const cur = data.current;
-    if (cur && typeof cur.temperature_2m === "number") {
-      el.weatherLine.textContent = `${Math.round(cur.temperature_2m)}°C · ${describeWeatherCode(cur.weather_code)} · Gió ${Math.round(cur.wind_speed_10m)} km/h`;
-      return;
-    }
-  } catch {
-    // fallback
+function renderSavedShapesList() {
+  el.shapeCountTab.textContent = String(state.savedShapes.length);
+  el.shapeCountLabel.textContent = String(state.savedShapes.length);
+  el.savedShapesList.innerHTML = "";
+
+  if (!state.savedShapes.length) {
+    el.savedShapesList.innerHTML = '<p class="backup-hint">Chưa có vùng/tuyến đo nào được lưu. Bấm biểu tượng thước 📏 để đo và chọn "Lưu vùng đo".</p>';
+    return;
   }
-  el.weatherLine.textContent = "Vệ tinh HD · 9.18°N 105.15°E";
+
+  state.savedShapes.forEach((sh) => {
+    const row = document.createElement("div");
+    row.className = "shape-item";
+    row.innerHTML = `
+      <button type="button" class="shape-item-main">
+        <strong>${sh.type === "area" ? "⬠" : "📏"} ${sh.name}</strong>
+        <span>${sh.summary}</span>
+      </button>
+      <button type="button" class="ghost-icon sm" title="Xóa vùng này">✕</button>
+    `;
+    row.querySelector(".shape-item-main").addEventListener("click", () => {
+      closePinModal();
+      if (state.is3D) toggle3D(false);
+      const bounds = L.latLngBounds(sh.coords);
+      map.fitBounds(bounds.pad(0.25), { maxZoom: 18 });
+      showToast(`${sh.name} · ${sh.summary}`, 3000);
+    });
+    row.querySelector(".ghost-icon").addEventListener("click", () => {
+      state.savedShapes = state.savedShapes.filter((item) => item.id !== sh.id);
+      saveJson(STORAGE_KEYS.shapes, state.savedShapes);
+      renderSavedShapesOnMap();
+      renderSavedShapesList();
+      showToast("Đã xóa vùng đo");
+    });
+    el.savedShapesList.appendChild(row);
+  });
 }
 
 function openPinModal(tab = "add") {
@@ -1000,6 +1415,7 @@ function openPinModal(tab = "add") {
   el.pinNameInput.value = "";
   el.pinCountLabel.textContent = String(state.userPins.length);
   el.pinJsonArea.value = JSON.stringify(state.userPins, null, 2);
+  renderSavedShapesList();
   switchPinTab(tab);
   el.pinModal.classList.remove("hidden");
   if (tab === "add") setTimeout(() => el.pinNameInput.focus(), 50);
@@ -1010,6 +1426,7 @@ function switchPinTab(tab) {
     b.classList.toggle("active", b.dataset.pinTab === tab);
   });
   el.pinAddPane.classList.toggle("hidden", tab !== "add");
+  el.pinShapesPane.classList.toggle("hidden", tab !== "shapes");
   el.pinBackupPane.classList.toggle("hidden", tab !== "backup");
 }
 
@@ -1037,7 +1454,7 @@ function saveCurrentPin() {
     isUser: true
   };
   state.userPins.unshift(pin);
-  saveUserPins();
+  saveJson(STORAGE_KEYS.pins, state.userPins);
   closePinModal();
   renderCategories();
   renderLandmarks();
@@ -1048,7 +1465,7 @@ function saveCurrentPin() {
 function importPinsFromJson() {
   try {
     const parsed = JSON.parse(el.pinJsonArea.value.trim());
-    if (!Array.isArray(parsed)) throw new Error("not array");
+    if (!Array.isArray(parsed)) throw new Error();
     const valid = parsed
       .filter((p) => p && typeof p.lat === "number" && typeof p.lng === "number" && p.name)
       .map((p, idx) => ({
@@ -1066,7 +1483,7 @@ function importPinsFromJson() {
         isUser: true
       }));
     state.userPins = valid;
-    saveUserPins();
+    saveJson(STORAGE_KEYS.pins, state.userPins);
     renderCategories();
     renderLandmarks();
     closePinModal();
@@ -1078,13 +1495,14 @@ function importPinsFromJson() {
 
 function deleteUserPin(id) {
   state.userPins = state.userPins.filter((p) => p.id !== id);
-  saveUserPins();
+  saveJson(STORAGE_KEYS.pins, state.userPins);
   if (state.activeLandmarkId === id) el.detailCard.classList.add("hidden");
   renderCategories();
   renderLandmarks();
   showToast("Đã xóa điểm ghim");
 }
 
+/* ---------- BAY THAM QUAN & TÌM KIẾM ---------- */
 function startTour() {
   if (state.measureActive) toggleMeasure(false);
   closePanels();
@@ -1092,7 +1510,6 @@ function startTour() {
   el.btnTour.classList.add("active");
   el.tourIconPlay.classList.add("hidden");
   el.tourIconPause.classList.remove("hidden");
-
   const idx = LANDMARKS.findIndex((l) => l.id === state.activeLandmarkId);
   state.tourIndex = idx >= 0 ? (idx + 1) % LANDMARKS.length : 1;
   showToast("Bắt đầu bay tham quan TP. Cà Mau");
@@ -1119,10 +1536,7 @@ function stopTour(notify = true) {
 async function handleSearch(ev) {
   ev.preventDefault();
   const q = el.searchInput.value.trim();
-  if (!q) {
-    renderSearchSuggestions("");
-    return;
-  }
+  if (!q) { renderSearchSuggestions(""); return; }
   const normalized = q.toLowerCase();
   const localHits = getAllPlaces().filter(
     (p) =>
@@ -1152,7 +1566,7 @@ async function handleSearch(ev) {
       }));
     }
   } catch {
-    // Dùng kết quả cục bộ
+    // Kết quả cục bộ
   }
 
   const combined = [...localHits, ...remoteHits];
@@ -1167,10 +1581,7 @@ async function handleSearch(ev) {
     item.type = "button";
     item.className = "search-item";
     item.innerHTML = `<strong>${place.icon || "📍"} ${place.name}</strong><span>${place.desc}</span>`;
-    item.addEventListener("click", () => {
-      closePanels();
-      focusPlace(place, true);
-    });
+    item.addEventListener("click", () => { closePanels(); focusPlace(place, true); });
     el.searchResults.appendChild(item);
   });
 }
@@ -1186,19 +1597,19 @@ function renderSearchSuggestions(filterText) {
     item.type = "button";
     item.className = "search-item";
     item.innerHTML = `<strong>${place.icon || "📍"} ${place.name}</strong><span>${place.tag || "Địa danh"}</span>`;
-    item.addEventListener("click", () => {
-      closePanels();
-      focusPlace(place, true);
-    });
+    item.addEventListener("click", () => { closePanels(); focusPlace(place, true); });
     el.searchResults.appendChild(item);
   });
 }
 
+/* ---------- SỰ KIỆN GIAO DIỆN ---------- */
 function closePanels() {
   el.searchPanel.classList.add("hidden");
   el.layersPanel.classList.add("hidden");
+  el.weatherPanel.classList.add("hidden");
   el.btnSearch.classList.remove("active");
   el.btnLayers.classList.remove("active");
+  el.btnWeather.classList.remove("active");
 }
 
 function toggleCleanView(next) {
@@ -1208,7 +1619,27 @@ function toggleCleanView(next) {
 }
 
 function bindEvents() {
+  el.btnWeather.addEventListener("click", () => {
+    const opening = el.weatherPanel.classList.contains("hidden");
+    closePanels();
+    if (opening) {
+      el.weatherPanel.classList.remove("hidden");
+      el.btnWeather.classList.add("active");
+    }
+  });
+  el.btnCloseWeather.addEventListener("click", closePanels);
+
   el.btn3D.addEventListener("click", () => toggle3D());
+  document.querySelectorAll("[data-3d-style]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset["3dStyle"];
+      state.style3D = mode;
+      document.querySelectorAll("[data-3d-style]").forEach((b) => b.classList.toggle("active", b === btn));
+      globe3D.setStyleMode(mode);
+      showToast(mode === "buildings" ? "Đô thị Khối nhà 3D nổi" : "Ảnh Vệ tinh 3D");
+    });
+  });
+
   el.btnCompass.addEventListener("click", () => globe3D.resetNorth());
   el.pitchSlider.addEventListener("input", () => {
     const val = Number(el.pitchSlider.value);
@@ -1216,6 +1647,9 @@ function bindEvents() {
     globe3D.setPitch(val);
   });
   el.btnOrbit.addEventListener("click", () => globe3D.toggleOrbit());
+
+  el.btnPoi.addEventListener("click", () => togglePoi());
+  el.btnClosePoi.addEventListener("click", () => togglePoi(false));
 
   el.btnRadar.addEventListener("click", () => toggleRadar());
   el.btnCloseRadar.addEventListener("click", () => toggleRadar(false));
@@ -1239,6 +1673,17 @@ function bindEvents() {
 
   el.btnCorridors.addEventListener("click", () => toggleCorridors());
   el.chkCorridors.addEventListener("change", () => toggleCorridors(el.chkCorridors.checked));
+
+  el.btnShare.addEventListener("click", () => shareLocation(null));
+  el.btnDetailShare.addEventListener("click", () => shareLocation(currentDetailPlace));
+
+  el.btnInstallPwa.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    el.btnInstallPwa.classList.add("hidden");
+  });
 
   el.btnSearch.addEventListener("click", () => {
     const opening = el.searchPanel.classList.contains("hidden");
@@ -1292,11 +1737,14 @@ function bindEvents() {
   document.querySelectorAll("#measureBar .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => setMeasureMode(btn.dataset.mode));
   });
-  el.btnUndoMeasure.addEventListener("click", () => {
-    state.measurePoints.pop();
-    redrawMeasure();
-  });
+  el.btnUndoMeasure.addEventListener("click", () => { state.measurePoints.pop(); redrawMeasure(); });
   el.btnClearMeasure.addEventListener("click", clearMeasurePoints);
+  el.btnSaveShape.addEventListener("click", openSaveShapeModal);
+  el.btnExportGeoQuick.addEventListener("click", () => downloadGeoJson(true));
+  el.btnCancelShape.addEventListener("click", () => el.shapeModal.classList.add("hidden"));
+  el.btnConfirmSaveShape.addEventListener("click", confirmSaveShape);
+  el.shapeNameInput.addEventListener("keydown", (ev) => { if (ev.key === "Enter") confirmSaveShape(); });
+
   document.querySelectorAll(".radius-opt").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".radius-opt").forEach((b) => b.classList.remove("active"));
@@ -1313,21 +1761,18 @@ function bindEvents() {
     btn.addEventListener("click", () => switchPinTab(btn.dataset.pinTab));
   });
   el.btnSavePin.addEventListener("click", saveCurrentPin);
-  el.pinNameInput.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") saveCurrentPin();
-  });
+  el.pinNameInput.addEventListener("keydown", (ev) => { if (ev.key === "Enter") saveCurrentPin(); });
   el.btnCopyModalDMS.addEventListener("click", () => {
     if (!pendingPinCoords) return;
-    const txt = `${pendingPinCoords.lat.toFixed(5)}, ${pendingPinCoords.lng.toFixed(5)} (${formatDMS(pendingPinCoords.lat, pendingPinCoords.lng)})`;
-    copyText(txt, "Đã sao chép tọa độ & DMS");
+    copyText(`${pendingPinCoords.lat.toFixed(5)}, ${pendingPinCoords.lng.toFixed(5)} (${formatDMS(pendingPinCoords.lat, pendingPinCoords.lng)})`, "Đã sao chép tọa độ & DMS");
   });
+  el.btnDownloadGeoJson.addEventListener("click", () => downloadGeoJson(false));
   el.btnCopyJson.addEventListener("click", () => copyText(el.pinJsonArea.value, "Đã sao chép JSON sao lưu"));
   el.btnImportJson.addEventListener("click", importPinsFromJson);
 
   el.btnCopyCenterCoord.addEventListener("click", () => {
     const c = getCurrentCenter();
-    const txt = `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} (${formatDMS(c.lat, c.lng)})`;
-    copyText(txt, `Đã chép tọa độ: ${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`);
+    copyText(`${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} (${formatDMS(c.lat, c.lng)})`, `Đã chép tọa độ: ${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`);
   });
 
   el.btnCopyDetailCoord.addEventListener("click", () => {
@@ -1358,6 +1803,7 @@ function bindEvents() {
     if (ev.key === "Escape") {
       closePanels();
       closePinModal();
+      el.shapeModal.classList.add("hidden");
       if (state.cleanView) toggleCleanView(false);
     } else if (ev.key === " ") {
       ev.preventDefault();

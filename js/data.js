@@ -55,6 +55,51 @@ export const CATEGORIES = [
   { id: "pins", label: "Ghim" }
 ];
 
+export const POI_CATEGORIES = [
+  {
+    id: "food",
+    icon: "☕",
+    label: "Ăn uống & Cafe",
+    color: "#f97316",
+    filter: '["amenity"~"^(cafe|restaurant|fast_food)$"]'
+  },
+  {
+    id: "fuel",
+    icon: "⛽",
+    label: "Cây xăng",
+    color: "#ef4444",
+    filter: '["amenity"="fuel"]'
+  },
+  {
+    id: "bank",
+    icon: "🏧",
+    label: "ATM / Ngân hàng",
+    color: "#22c55e",
+    filter: '["amenity"~"^(atm|bank)$"]'
+  },
+  {
+    id: "health",
+    icon: "💊",
+    label: "Y tế / Nhà thuốc",
+    color: "#ec4899",
+    filter: '["amenity"~"^(pharmacy|hospital|clinic)$"]'
+  },
+  {
+    id: "hotel",
+    icon: "🏨",
+    label: "Khách sạn",
+    color: "#a855f7",
+    filter: '["tourism"~"^(hotel|guest_house|motel)$"]'
+  },
+  {
+    id: "school",
+    icon: "🎓",
+    label: "Trường học",
+    color: "#eab308",
+    filter: '["amenity"~"^(school|college|university)$"]'
+  }
+];
+
 export const LANDMARKS = [
   {
     id: "overview",
@@ -299,6 +344,30 @@ export function describeWeatherCode(code) {
   if (code <= 82) return "Mưa rào";
   if (code >= 95) return "Dông nhiệt đới";
   return "Ổn định";
+}
+
+export function weatherEmoji(code) {
+  if (code === 0) return "☀️";
+  if (code <= 2) return "⛅";
+  if (code <= 3) return "☁️";
+  if (code <= 48) return "🌫️";
+  if (code <= 67) return "🌧️";
+  if (code <= 82) return "🌦️";
+  if (code >= 95) return "⛈️";
+  return "🌤️";
+}
+
+export function windDirectionText(deg) {
+  const dirs = ["Bắc", "Đông Bắc", "Đông", "Đông Nam", "Nam", "Tây Nam", "Tây", "Tây Bắc"];
+  return dirs[Math.round(((deg % 360) / 45)) % 8];
+}
+
+export function uvLevelText(uv) {
+  if (uv < 3) return "Thấp";
+  if (uv < 6) return "Trung bình";
+  if (uv < 8) return "Cao";
+  if (uv < 11) return "Rất cao";
+  return "Cực cao";
 }
 
 export function formatDMS(lat, lng) {

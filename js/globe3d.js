@@ -1,3 +1,37 @@
+const SATELLITE_3D_STYLE = {
+  version: 8,
+  sources: {
+    esriSat: {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+      ],
+      tileSize: 256,
+      maxzoom: 18,
+      attribution: "3D Satellite · Esri"
+    },
+    esriLabels: {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+      ],
+      tileSize: 256,
+      maxzoom: 18
+    }
+  },
+  layers: [
+    { id: "esri-sat-layer", type: "raster", source: "esriSat" },
+    {
+      id: "esri-labels-layer",
+      type: "raster",
+      source: "esriLabels",
+      paint: { "raster-opacity": 0.9 }
+    }
+  ]
+};
+
+const BUILDINGS_3D_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+
 export class Satellite3DController {
   constructor(containerId, callbacks = {}) {
     this.containerId = containerId;
@@ -5,10 +39,15 @@ export class Satellite3DController {
     this.callbacks = callbacks;
     this.map = null;
     this.active = false;
+    this.styleMode = "satellite"; // satellite | buildings
     this.webglSupported = true;
     this.orbiting = false;
     this.orbitRaf = null;
     this.lastFrameTime = 0;
+    this.markers = [];
+    this.cachedPlaces = [];
+    this.cachedActiveId = null;
+    this.cachedOnSelect = null;
   }
 
   ensureInit(center, zoom) {
@@ -19,46 +58,14 @@ export class Satellite3DController {
     }
 
     try {
-      const style = {
-        version: 8,
-        sources: {
-          esriSat: {
-            type: "raster",
-            tiles: [
-              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-            ],
-            tileSize: 256,
-            maxzoom: 18,
-            attribution: "3D Satellite · Esri"
-          },
-          esriLabels: {
-            type: "raster",
-            tiles: [
-              "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
-            ],
-            tileSize: 256,
-            maxzoom: 18
-          }
-        },
-        layers: [
-          { id: "esri-sat-layer", type: "raster", source: "esriSat" },
-          {
-            id: "esri-labels-layer",
-            type: "raster",
-            source: "esriLabels",
-            paint: { "raster-opacity": 0.9 }
-          }
-        ]
-      };
-
       this.map = new window.maplibregl.Map({
         container: this.containerId,
-        style,
+        style: this.styleMode === "buildings" ? BUILDINGS_3D_STYLE_URL : SATELLITE_3D_STYLE,
         center: [center.lng, center.lat],
         zoom: Math.max(8, zoom - 1),
         pitch: 56,
         bearing: -18,
-        maxPitch: 65,
+        maxPitch: 68,
         attributionControl: true
       });
 
@@ -76,7 +83,7 @@ export class Satellite3DController {
     }
   }
 
-  enter(center, zoom) {
+  enter(center, zoom, places = [], activeId = null, onSelect = null) {
     this.container.classList.remove("hidden");
     const ok = this.ensureInit(center, zoom);
     if (!ok) {
@@ -90,6 +97,9 @@ export class Satellite3DController {
       zoom: Math.max(8, zoom - 1),
       pitch: 56
     });
+    if (places.length) {
+      this.syncMarkers(places, activeId, onSelect);
+    }
     this.emitCamera();
     return true;
   }
@@ -110,13 +120,62 @@ export class Satellite3DController {
     return state;
   }
 
+  setStyleMode(mode) {
+    if (mode !== "satellite" && mode !== "buildings") return;
+    if (this.styleMode === mode) return;
+    this.styleMode = mode;
+    if (!this.map) return;
+
+    const targetStyle = mode === "buildings" ? BUILDINGS_3D_STYLE_URL : SATELLITE_3D_STYLE;
+    this.map.setStyle(targetStyle);
+    if (mode === "buildings" && this.map.getZoom() < 14.5) {
+      this.map.easeTo({ zoom: 15.2, pitch: 60, duration: 900 });
+    }
+  }
+
+  syncMarkers(places, activeId, onSelect) {
+    this.cachedPlaces = places;
+    this.cachedActiveId = activeId;
+    this.cachedOnSelect = onSelect;
+
+    this.markers.forEach((m) => m.remove());
+    this.markers = [];
+
+    if (!this.map || !places.length) return;
+
+    places.forEach((place) => {
+      if (place.id === "overview") return;
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = `sat-marker marker-3d ${place.id === activeId ? "is-active" : ""} ${place.isUser ? "is-user" : ""}`;
+      node.textContent = place.icon || "📍";
+      node.title = place.name;
+      node.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (onSelect) onSelect(place);
+      });
+
+      const marker = new window.maplibregl.Marker({ element: node, anchor: "center" })
+        .setLngLat([place.lng, place.lat])
+        .addTo(this.map);
+      this.markers.push(marker);
+    });
+  }
+
+  setMarkersVisible(visible) {
+    this.markers.forEach((m) => {
+      const el = m.getElement();
+      if (el) el.style.display = visible ? "flex" : "none";
+    });
+  }
+
   flyTo(lat, lng, leafletZoom) {
     if (!this.map || !this.active) return;
     this.map.flyTo({
       center: [lng, lat],
       zoom: Math.max(9, (leafletZoom || 16) - 1),
-      pitch: 56,
-      duration: 1400,
+      pitch: 58,
+      duration: 1350,
       essential: true
     });
   }
@@ -141,6 +200,11 @@ export class Satellite3DController {
     if (!this.map) return null;
     const c = this.map.getCenter();
     return { lat: c.lat, lng: c.lng };
+  }
+
+  getZoomAsLeaflet() {
+    if (!this.map) return 14;
+    return Math.round(this.map.getZoom() + 1);
   }
 
   startOrbit() {
