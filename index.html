@@ -104,6 +104,7 @@
       <span id="actionSheetCoords" class="mono-inline">9.1775, 105.1545</span>
       <div class="strip-actions">
         <button id="btnActNavTo" type="button" class="mini-btn ok-btn">🧭 Chỉ đường tới đây</button>
+        <button id="btnActStreetView" type="button" class="mini-btn sv-btn">🚶 Xem Phố</button>
         <button id="btnActAddCustomer" type="button" class="mini-btn accent">👥 Thêm khách</button>
         <button id="btnActPin" type="button" class="mini-btn">📌 Ghim</button>
         <button id="btnActFly3D" type="button" class="mini-btn">🛸 Bay 3D</button>
@@ -141,6 +142,7 @@
 
         <div class="omni-right-btns">
           <button id="btnVoiceSearch" class="omni-act-btn voice-btn" type="button" aria-label="Tìm kiếm bằng giọng nói" title="Tìm kiếm & lệnh bằng giọng nói tiếng Việt">🎙️</button>
+          <button id="btnStreetView" class="omni-act-btn omni-sv-btn" type="button" aria-label="Xem Phố 360° trực tiếp" title="Xem Phố 360° Google Maps trực tiếp (1 chạm)">🚶</button>
           <button id="btn3D" class="omni-act-btn omni-3d-btn" type="button" aria-label="Bật chế độ 3D" title="Góc nhìn 3D Lai & Khối nhà 3D">3D</button>
           <button id="btnLayers" class="omni-act-btn" type="button" aria-label="Lớp bản đồ" title="Trung tâm Lớp hiển thị">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -694,7 +696,7 @@
           <button id="btnDetailNavigate" type="button" class="mini-btn ok-btn">🧭 Chỉ đường</button>
           <button id="btnDetailSaveAsCrm" type="button" class="mini-btn hidden" title="Lưu địa điểm này thành Khách hàng CRM">+ Khách</button>
           <button id="btnDetailFly3D" type="button" class="mini-btn accent" title="Bay 3D & Xoay 360°">🛸 Bay 3D</button>
-          <a id="btnDetailStreetView" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer">👁 Street View</a>
+          <button id="btnDetailStreetView" type="button" class="mini-btn sv-btn" title="Xem Phố 360° trực tiếp ngay trong bản đồ">🚶 Xem Phố</button>
           <a id="btnDetailDirections" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="Mở Google Maps ngoài">GMap</a>
           <button id="btnDetailShare" type="button" class="mini-btn" title="Chia sẻ link">🔗</button>
           <button id="btnDetailNext" type="button" class="mini-btn">Kế ›</button>
@@ -859,6 +861,36 @@
         </div>
       </div>
     </div>
+
+    <!-- Trình Xem Phố Google Maps 360° Trực Tiếp (1 chạm · Hỗ trợ Chia đôi chạm đâu đổi phố đó) -->
+    <section id="streetViewPanel" class="streetview-panel sv-split hidden" aria-label="Xem Phố 360 độ Google Maps trực tiếp">
+      <div class="sv-head">
+        <div class="sv-title-col">
+          <strong id="svPlaceTitle">🚶 Xem Phố 360° · Cà Mau</strong>
+          <span id="svPlaceCoord" class="sv-coord-sub">9.1788°N, 105.1578°E</span>
+        </div>
+        <div class="sv-actions">
+          <button id="btnSvSplitToggle" type="button" class="mini-btn accent" title="Đổi giữa Chia đôi bản đồ và Toàn màn hình">⛶ Toàn màn</button>
+          <button id="btnSvNavTo" type="button" class="mini-btn ok-btn" title="Chỉ đường tới góc phố này">🧭</button>
+          <a id="btnSvOpenGmap" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="Mở trực tiếp trên Google Maps">↗ GMap</a>
+          <button id="btnCloseSv" type="button" class="ghost-icon sm" aria-label="Đóng Xem Phố">✕</button>
+        </div>
+      </div>
+      <div id="svSplitHint" class="sv-split-hint">👆 Chạm trực tiếp vào bất kỳ con đường nào trên bản đồ để đổi góc Xem Phố ngay</div>
+      <div class="sv-frame-wrap">
+        <div id="svLoadingMask" class="sv-loading-mask">⏳ Đang tải góc nhìn đường phố 360° Google Maps…</div>
+        <iframe
+          id="streetViewFrame"
+          class="sv-iframe"
+          title="Google Street View 360 độ trực tiếp"
+          src="about:blank"
+          loading="eager"
+          allow="accelerometer; gyroscope; fullscreen"
+          allowfullscreen
+          referrerpolicy="no-referrer-when-downgrade"
+        ></iframe>
+      </div>
+    </section>
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>

@@ -99,6 +99,8 @@ export function parseVoiceCommandVi(transcript) {
   // 2. Lệnh bật/tắt nhanh chế độ 3D, Radar, 64 xã phường, Cơ quan (hỗ trợ từ đệm tự nhiên: "bật bản đồ 3D", "bật lớp Công an"...)
   if (/^(bat|mo|xem)\s+(?:(?:ban do|che do|lop|goc nhin)\s+)?3d\b/.test(norm)) return { action: "toggle3d", value: true, raw };
   if (/^(tat|dong|an|thoat)\s+(?:(?:ban do|che do|lop|goc nhin)\s+)?3d\b/.test(norm)) return { action: "toggle3d", value: false, raw };
+  if (/^(bat|mo|xem)?\s*(?:che do\s+)?(xem pho|duong pho|street view|streetview)\b/.test(norm)) return { action: "streetview", value: true, raw };
+  if (/^(tat|dong|an|thoat)\s+(xem pho|duong pho|street view|streetview)\b/.test(norm)) return { action: "streetview", value: false, raw };
   if (/^(bat|mo|xem)\s+(?:(?:lop|ban do)\s+)?(radar|mua|radar mua)/.test(norm)) return { action: "radar", value: true, raw };
   if (/^(tat|dong|an)\s+(?:(?:lop|ban do)\s+)?(radar|mua)/.test(norm)) return { action: "radar", value: false, raw };
   if (/^(bat|mo|xem)\s+(?:(?:lop|ban do)\s+)?(64|ranh gioi|xa phuong|phuong xa)/.test(norm)) return { action: "wards", value: true, raw };

@@ -1385,6 +1385,186 @@ html, body {
 }
 .app-shell.theme-light .area-hl-merge-sub { color: #b45309; }
 
+/* =========================================================
+   XEM PHỐ GOOGLE MAPS 360° TRỰC TIẾP 1 CHẠM (v13.2)
+   ========================================================= */
+.omni-sv-btn {
+  background: rgba(250, 204, 21, 0.16);
+  border-color: rgba(250, 204, 21, 0.48);
+  color: #fde047;
+}
+.omni-sv-btn.active {
+  background: linear-gradient(135deg, #f59e0b, #facc15);
+  border-color: #fef08a;
+  color: #1c1917;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.55);
+}
+.mini-btn.sv-btn {
+  border-color: rgba(250, 204, 21, 0.48);
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde68a;
+}
+.area-hl-sv-btn {
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  background: rgba(250, 204, 21, 0.14);
+  color: #fde68a;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+
+.streetview-panel {
+  position: absolute;
+  z-index: 34;
+  background: var(--bg-glass-strong);
+  border: 1.5px solid rgba(250, 204, 21, 0.48);
+  border-radius: 16px;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: slideUp 0.2s ease-out;
+}
+.streetview-panel.sv-split {
+  top: calc(var(--safe-top) + 54px);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  height: min(46dvh, 380px);
+}
+.streetview-panel.sv-full {
+  top: calc(var(--safe-top) + 6px);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  bottom: calc(var(--safe-bottom) + 8px);
+  z-index: 48;
+}
+.sv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(7, 13, 23, 0.92);
+  border-bottom: 1px solid rgba(148, 197, 255, 0.18);
+  flex-shrink: 0;
+}
+.sv-title-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.sv-title-col strong {
+  font-size: 12.5px;
+  color: #fef08a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sv-coord-sub {
+  font-size: 10px;
+  color: var(--text-sub);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sv-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.sv-split-hint {
+  padding: 4px 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border-bottom: 1px solid rgba(250, 204, 21, 0.22);
+  text-align: center;
+  flex-shrink: 0;
+}
+.sv-frame-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  background: #020617;
+}
+.sv-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.sv-loading-mask {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 6, 23, 0.78);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 2;
+}
+.sv-pegman-marker {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #facc15);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.3), 0 4px 14px rgba(0, 0, 0, 0.65);
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+}
+
+/* Light theme cho Xem Phố */
+.app-shell.theme-light .sv-head {
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom-color: rgba(15, 23, 42, 0.12);
+}
+.app-shell.theme-light .sv-title-col strong { color: #b45309; }
+.app-shell.theme-light .sv-split-hint {
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+}
+.app-shell.theme-light .mini-btn.sv-btn,
+.app-shell.theme-light .area-hl-sv-btn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(217, 119, 6, 0.42);
+  color: #92400e;
+}
+.app-shell.theme-light .omni-sv-btn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(217, 119, 6, 0.42);
+  color: #b45309;
+}
+
+@media (min-width: 1024px) {
+  .streetview-panel.sv-split {
+    top: 72px;
+    left: 16px;
+    right: auto;
+    bottom: 20px;
+    width: min(560px, 46vw);
+    height: auto;
+  }
+}
+@media (max-width: 395px) {
+  .sv-head { padding: 6px 7px; gap: 5px; }
+  .sv-actions .mini-btn { padding: 0 7px; font-size: 10.5px; }
+}
+
 /* Thiết bị dùng chuột (Desktop / Tablet bàn phím): Hover mượt & Scrollbar mảnh */
 @media (hover: hover) {
   .tool-chip:hover,

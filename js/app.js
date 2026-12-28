@@ -222,7 +222,10 @@ const state = {
   areaExplorePinned: false,
   areaExploreLoadingOsm: false,
   areaExploreReqId: 0,
-  selectedUnitNo: null
+  selectedUnitNo: null,
+  svActive: false,
+  svSplit: true,
+  svTarget: null
 };
 
 const el = {
@@ -266,6 +269,18 @@ const el = {
   btnNavClear: document.getElementById("btnNavClear"),
   navStepsList: document.getElementById("navStepsList"),
   btnActNavTo: document.getElementById("btnActNavTo"),
+  btnActStreetView: document.getElementById("btnActStreetView"),
+  btnStreetView: document.getElementById("btnStreetView"),
+  streetViewPanel: document.getElementById("streetViewPanel"),
+  svPlaceTitle: document.getElementById("svPlaceTitle"),
+  svPlaceCoord: document.getElementById("svPlaceCoord"),
+  btnSvSplitToggle: document.getElementById("btnSvSplitToggle"),
+  btnSvNavTo: document.getElementById("btnSvNavTo"),
+  btnSvOpenGmap: document.getElementById("btnSvOpenGmap"),
+  btnCloseSv: document.getElementById("btnCloseSv"),
+  svSplitHint: document.getElementById("svSplitHint"),
+  svLoadingMask: document.getElementById("svLoadingMask"),
+  streetViewFrame: document.getElementById("streetViewFrame"),
   zoneDrawBanner: document.getElementById("zoneDrawBanner"),
   zoneDrawCount: document.getElementById("zoneDrawCount"),
   btnCancelZoneDraw: document.getElementById("btnCancelZoneDraw"),
@@ -592,6 +607,7 @@ let savedShapeLayer;
 let radiusLayer;
 let gpsLayer;
 let areaHighlightLayer;
+let svMarkerLayer;
 let toastTimer = null;
 let telemetryRaf = null;
 let navOnlineTimer = null;
@@ -672,6 +688,7 @@ const globe3D = new Satellite3DController("map3d", {
   onUserInteract: () => { if (state.routeFlyActive) stopRouteFly3D(true); },
   onMapClick: ({ lat, lng }) => {
     if (state.measureActive || state.pickingForCrm || state.drawingZone || state.navLiveActive) return;
+    if (state.svActive) { openStreetViewAt(lat, lng); return; }
     exploreAreaAt(lat, lng);
   }
 });
@@ -792,6 +809,7 @@ function initMap() {
   radiusLayer = L.layerGroup().addTo(map);
   gpsLayer = L.layerGroup().addTo(map);
   areaHighlightLayer = L.layerGroup().addTo(map);
+  svMarkerLayer = L.layerGroup().addTo(map);
   heatmapLayer = createCustomerHeatmapLayer();
 
   buildWardBounds();
@@ -2214,6 +2232,10 @@ async function handleMapClick(ev) {
     return;
   }
   if (!state.navLiveActive) {
+    if (state.svActive) {
+      openStreetViewAt(ev.latlng.lat, ev.latlng.lng);
+      return;
+    }
     exploreAreaAt(ev.latlng.lat, ev.latlng.lng);
   }
 }
@@ -2916,7 +2938,6 @@ function openDetailCard(place) {
   renderDetailMergeBox(place);
   el.detailCoords.textContent = `${place.lat.toFixed(4)}° N, ${place.lng.toFixed(4)}° E`;
   el.btnDetailDirections.href = `https://www.google.com/maps/dir/?api=1&destination=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
-  el.btnDetailStreetView.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
 
   if (place.isCustomer && place.customerData) {
     el.btnDetailQuickPhone.classList.add("hidden");
@@ -3084,10 +3105,15 @@ function renderAreaHighlightsBar() {
           </span>
         </span>
       </button>
+      <button type="button" class="area-hl-sv-btn" title="Xem Phố 360° trực tiếp tại đây" aria-label="Xem Phố">🚶</button>
       <button type="button" class="area-hl-nav-btn" title="Chỉ đường ngay tới đây" aria-label="Chỉ đường">🧭</button>
     `;
     card.querySelector(".area-hl-card-main").addEventListener("click", () => {
       focusPlace(item, true);
+    });
+    card.querySelector(".area-hl-sv-btn").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openStreetViewAt(item.lat, item.lng, item.shortName || item.name);
     });
     card.querySelector(".area-hl-nav-btn").addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -3128,6 +3154,79 @@ async function exploreAreaAt(lat, lng, opts = {}) {
       if (state.areaExploreActive) renderAreaHighlightsBar();
     }
   }
+}
+
+function buildGoogleStreetViewEmbedUrl(lat, lng) {
+  return `https://www.google.com/maps/embed?origin=mfe&pb=!6m6!1m5!2m2!1d${lat.toFixed(6)}!2d${lng.toFixed(6)}!4f0!5f1&hl=vi`;
+}
+
+function renderStreetViewPegman(lat, lng, label) {
+  if (!svMarkerLayer) return;
+  svMarkerLayer.clearLayers();
+  if (!state.svActive) return;
+  L.marker([lat, lng], {
+    interactive: false,
+    icon: L.divIcon({
+      className: "",
+      html: '<div class="sv-pegman-marker" title="Vị trí đang Xem Phố 360°">🚶</div>',
+      iconSize: [34, 34],
+      iconAnchor: [17, 17]
+    })
+  })
+    .bindTooltip(`🚶 Đang xem phố: ${escHtml(label)}`, { direction: "top", offset: [0, -16], className: "corridor-label" })
+    .addTo(svMarkerLayer);
+}
+
+function setStreetViewSplit(isSplit) {
+  state.svSplit = Boolean(isSplit);
+  if (!el.streetViewPanel) return;
+  el.streetViewPanel.classList.toggle("sv-split", state.svSplit);
+  el.streetViewPanel.classList.toggle("sv-full", !state.svSplit);
+  el.app.classList.toggle("sv-split-open", state.svActive && state.svSplit);
+  el.svSplitHint?.classList.toggle("hidden", !state.svSplit);
+  if (el.btnSvSplitToggle) {
+    el.btnSvSplitToggle.textContent = state.svSplit ? "⛶ Toàn màn" : "◫ Chia đôi";
+  }
+  setTimeout(() => { try { map?.invalidateSize(); } catch {} }, 220);
+}
+
+function openStreetViewAt(lat, lng, label = "") {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !el.streetViewPanel || !el.streetViewFrame) return;
+  closePanels();
+  closeMapActionSheet();
+  el.detailCard.classList.add("hidden");
+
+  const unit = findMergedUnitAt(lat, lng);
+  const titleText = label || (unit ? unit.name : "Tỉnh Cà Mau");
+  state.svActive = true;
+  state.svTarget = { lat, lng, name: titleText };
+
+  el.btnStreetView?.classList.add("active");
+  el.streetViewPanel.classList.remove("hidden");
+  el.svPlaceTitle.textContent = `🚶 ${titleText}`;
+  el.svPlaceCoord.textContent = `${lat.toFixed(5)}°N, ${lng.toFixed(5)}°E${unit && label && !label.includes(unit.name) ? ` · ${unit.name}` : ""}`;
+  el.btnSvOpenGmap.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lng.toFixed(6)}`;
+  el.svLoadingMask?.classList.remove("hidden");
+
+  setStreetViewSplit(state.svSplit);
+  el.streetViewFrame.src = buildGoogleStreetViewEmbedUrl(lat, lng);
+
+  renderStreetViewPegman(lat, lng, titleText);
+  if (!state.is3D) {
+    map.panTo([lat, lng], { animate: true, duration: 0.45 });
+  }
+}
+
+function closeStreetView() {
+  if (!state.svActive) return;
+  state.svActive = false;
+  state.svTarget = null;
+  el.btnStreetView?.classList.remove("active");
+  el.streetViewPanel?.classList.add("hidden");
+  el.app.classList.remove("sv-split-open");
+  if (el.streetViewFrame) el.streetViewFrame.src = "about:blank";
+  svMarkerLayer?.clearLayers();
+  setTimeout(() => { try { map?.invalidateSize(); } catch {} }, 180);
 }
 
 function closeAreaHighlights() {
@@ -3537,6 +3636,15 @@ async function handleVoiceTranscript(transcript, mode = "global") {
     return;
   }
   if (cmd.action === "toggle3d") { toggle3D(cmd.value); return; }
+  if (cmd.action === "streetview") {
+    if (cmd.value) {
+      const c = currentDetailPlace || getCurrentCenter();
+      openStreetViewAt(c.lat, c.lng, currentDetailPlace?.name || "");
+    } else {
+      closeStreetView();
+    }
+    return;
+  }
   if (cmd.action === "radar") { toggleRadar(cmd.value); return; }
   if (cmd.action === "wards") { toggleWardBounds(cmd.value); return; }
   if (cmd.action === "gps") { locateUserGPS(); return; }
@@ -4430,6 +4538,33 @@ function bindEvents() {
     showToast(state.areaExplorePinned ? `Đã ghim Du lịch & Công trình gần ${state.areaExploreName} lên bản đồ` : "Đã ẩn ghim khu vực");
   });
   el.btnCloseAreaHighlights?.addEventListener("click", closeAreaHighlights);
+  el.btnStreetView?.addEventListener("click", () => {
+    if (state.svActive) { closeStreetView(); return; }
+    const target = (!el.detailCard.classList.contains("hidden") && currentDetailPlace)
+      ? currentDetailPlace
+      : getCurrentCenter();
+    openStreetViewAt(target.lat, target.lng, target.name || "");
+  });
+  el.btnDetailStreetView?.addEventListener("click", () => {
+    if (!currentDetailPlace) return;
+    openStreetViewAt(currentDetailPlace.lat, currentDetailPlace.lng, currentDetailPlace.name);
+  });
+  el.btnActStreetView?.addEventListener("click", () => {
+    if (!state.actionSheetCoords) return;
+    const { lat, lng } = state.actionSheetCoords;
+    openStreetViewAt(lat, lng, state.actionSheetAddr || "");
+  });
+  el.btnSvSplitToggle?.addEventListener("click", () => setStreetViewSplit(!state.svSplit));
+  el.btnSvNavTo?.addEventListener("click", () => {
+    if (!state.svTarget) return;
+    const t = { ...state.svTarget };
+    closeStreetView();
+    navigateDirectlyTo(t);
+  });
+  el.btnCloseSv?.addEventListener("click", closeStreetView);
+  el.streetViewFrame?.addEventListener("load", () => {
+    if (state.svActive) el.svLoadingMask?.classList.add("hidden");
+  });
   el.areaHighlightsTitle?.addEventListener("click", () => {
     if (state.areaExploreUnit) selectAdminUnit(state.areaExploreUnit, state.areaExploreCenter);
   });
@@ -4437,7 +4572,7 @@ function bindEvents() {
   window.addEventListener("keydown", (ev) => {
     if (["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
     if (ev.key === "Escape") {
-      closePanels(); closePinModal(); closeMapActionSheet(); stopPickOnMapForCrm(); stopZoneDrawing(); closeAreaHighlights();
+      closePanels(); closePinModal(); closeMapActionSheet(); stopPickOnMapForCrm(); stopZoneDrawing(); closeAreaHighlights(); closeStreetView();
       el.shapeModal.classList.add("hidden"); el.checkinModal.classList.add("hidden");
       el.zoneModal.classList.add("hidden"); el.pinLockModal.classList.add("hidden"); el.photoViewerModal.classList.add("hidden");
       if (state.cleanView) toggleCleanView(false);
