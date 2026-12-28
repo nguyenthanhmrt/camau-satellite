@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#070d17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Cà Mau Satellite Pro v7 — Ứng dụng Bản đồ Vệ tinh 2D/3D & Chỉ đường Dẫn đường trực tiếp tiếng Việt tại TP. Cà Mau: Turn-by-Turn GPS, giọng nói, lớp Công an/UBND, CRM khách hàng & Radar mưa live." />
-  <meta property="og:title" content="Cà Mau Satellite Pro v7 — Bản Đồ Vệ Tinh & Chỉ Đường TP. Cà Mau" />
-  <meta property="og:description" content="Ứng dụng bản đồ vệ tinh 2D/3D tích hợp Chỉ đường & Dẫn đường trực tiếp tiếng Việt (Xe máy/Ô tô/Đi bộ), lớp Công an/UBND, CRM khách hàng, Radar mưa live & PWA." />
+  <meta name="description" content="Cà Mau Satellite Pro v8 — Bản đồ Vệ tinh 2D/3D, Ranh giới 09 Phường mới & Dữ liệu cơ quan Tỉnh Cà Mau sau sáp nhập 01/07/2025, Chỉ đường Turn-by-Turn GPS, CRM khách hàng & Radar mưa live." />
+  <meta property="og:title" content="Cà Mau Satellite Pro v8 — Bản Đồ Vệ Tinh & Chỉ Đường Tỉnh Cà Mau (Sau Sáp Nhập 2025)" />
+  <meta property="og:description" content="Bản đồ vệ tinh 2D/3D chuẩn dữ liệu hành chính Tỉnh Cà Mau sau sáp nhập 01/07/2025 (09 phường mới & 55 xã), trụ sở UBND/Công an mới, Chỉ đường giọng nói tiếng Việt & CRM." />
   <meta property="og:type" content="website" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <title>Cà Mau Satellite Pro v7 — Bản Đồ Vệ Tinh & Chỉ Đường TP. Cà Mau</title>
+  <title>Cà Mau Satellite Pro v8 — Bản Đồ Vệ Tinh & Chỉ Đường Tỉnh Cà Mau</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="css/style.css" />
@@ -116,7 +116,7 @@
         <button id="btnWeather" class="brand-pill" type="button" title="Xem dự báo thời tiết 24h & UV Cà Mau">
           <span class="live-dot" aria-hidden="true"></span>
           <div class="brand-text">
-            <h1>TP. Cà Mau <span class="ver-tag">PRO v7</span></h1>
+            <h1>Tỉnh Cà Mau <span class="ver-tag">PRO v8</span></h1>
             <p id="weatherLine">Vệ tinh HD · Đang tải thời tiết…</p>
           </div>
           <span class="chev-mini" aria-hidden="true">▾</span>
@@ -143,6 +143,7 @@
       <div class="quick-tools-row" id="quickToolsRow">
         <button id="btnNav" class="tool-chip nav-chip" type="button">🧭 Chỉ đường</button>
         <button id="btnCivic" class="tool-chip civic-chip" type="button">🏛 Cơ quan<span id="civicCountBadge"></span></button>
+        <button id="btnWardBounds" class="tool-chip" type="button">🗺 9 Phường (2025)</button>
         <button id="btnCrm" class="tool-chip crm-chip" type="button">
           <span id="crmLockIcon">👥</span> Khách (<span id="crmCountBadge">0</span>)
           <span id="crmDuePill" class="due-pill hidden">⏰ 0</span>
@@ -203,9 +204,10 @@
     <!-- Bảng Tùy chọn Lớp Cơ quan (Công an, UBND, Tòa án, Y tế, Trường học, Điện lực/Thuế/Bưu điện) -->
     <section id="civicPanel" class="floating-panel civic-panel hidden" aria-label="Lớp hiển thị cơ quan hành chính và công cộng">
       <div class="panel-header">
-        <h2>Lớp Cơ Quan & Công Cộng</h2>
+        <h2>Cơ Quan Sau Sáp Nhập (2025)</h2>
         <button type="button" id="btnCloseCivic" class="ghost-icon sm" aria-label="Đóng">✕</button>
       </div>
+      <p class="backup-hint">Tỉnh Cà Mau (hợp nhất Cà Mau–Bạc Liêu từ 01/07/2025 · 7.942 km² · 09 phường & 55 xã, bỏ cấp huyện).</p>
       <div id="civicToggleGrid" class="civic-grid"></div>
       <div class="strip-actions top-mini">
         <button id="btnCivicAllOn" type="button" class="mini-btn accent">Bật tất cả</button>
@@ -218,7 +220,7 @@
     <!-- Bảng Quản lý Khách hàng & GIS Thị trường v6 -->
     <section id="crmPanel" class="floating-panel crm-panel hidden" aria-label="Quản lý khách hàng và địa bàn">
       <div class="panel-header">
-        <h2>CRM & Địa Bàn · TP. Cà Mau</h2>
+        <h2>CRM & Địa Bàn · Tỉnh Cà Mau</h2>
         <div class="inline-links">
           <button type="button" id="btnPinSecurity" class="ghost-icon sm" title="Cài / Khóa PIN bảo mật 4 số">🔒</button>
           <button type="button" id="btnCloseCrm" class="ghost-icon sm" aria-label="Đóng">✕</button>
@@ -296,7 +298,7 @@
       <div id="crmZonesPane" class="hidden">
         <div class="import-block">
           <strong>1. Vùng phủ Giao nhanh (5 / 10 / 15 phút chạy xe)</strong>
-          <p class="backup-hint">Tính vùng di chuyển thực tế theo mạng đường TP. Cà Mau (OSRM) từ tâm màn hình & đếm số khách trong tầm phủ:</p>
+          <p class="backup-hint">Tính vùng di chuyển thực tế theo mạng đường Tỉnh Cà Mau (OSRM) từ tâm màn hình & đếm số khách trong tầm phủ:</p>
           <div class="strip-actions">
             <button id="btnRunIsochrone" type="button" class="mini-btn accent">⏱ Phân tích vùng 5/10/15p</button>
             <button id="btnClearIsochrone" type="button" class="mini-btn danger hidden">Xóa vùng phủ</button>
@@ -372,7 +374,7 @@
     <!-- Bảng Thời tiết chi tiết 24h -->
     <section id="weatherPanel" class="floating-panel weather-panel hidden" aria-label="Dự báo thời tiết chi tiết TP Cà Mau">
       <div class="panel-header">
-        <h2>Thời tiết TP. Cà Mau · 24h tới</h2>
+        <h2>Thời tiết Cà Mau · 24h tới</h2>
         <button type="button" id="btnCloseWeather" class="ghost-icon sm" aria-label="Đóng">✕</button>
       </div>
       <div class="weather-hero">
@@ -519,6 +521,7 @@
         <label class="toggle-item"><input type="checkbox" id="chkZones" checked /><span>Địa bàn bán hàng</span></label>
         <label class="toggle-item"><input type="checkbox" id="chkHeatmap" /><span>Bản đồ nhiệt</span></label>
         <label class="toggle-item"><input type="checkbox" id="chkCrosshair" checked /><span>Tâm tọa độ</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkWardBounds" /><span>Ranh giới 9 Phường (2025)</span></label>
         <label class="toggle-item"><input type="checkbox" id="chkCorridors" /><span>Tuyến huyết mạch</span></label>
       </div>
     </section>
@@ -533,7 +536,7 @@
           <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
         </svg>
       </button>
-      <button id="btnOverview" class="ctrl-btn" type="button" aria-label="Toàn cảnh TP Cà Mau" title="Về toàn cảnh TP. Cà Mau">
+      <button id="btnOverview" class="ctrl-btn" type="button" aria-label="Toàn cảnh Cà Mau" title="Về trung tâm Tỉnh Cà Mau">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="9"></circle>
           <circle cx="12" cy="12" r="2.5"></circle>
@@ -573,7 +576,7 @@
       <div class="detail-head">
         <div>
           <span id="detailTag" class="detail-tag">ĐỊA DANH</span>
-          <h3 id="detailTitle">Thành phố Cà Mau</h3>
+          <h3 id="detailTitle">Tỉnh Cà Mau</h3>
         </div>
         <button id="btnCloseDetail" class="ghost-icon sm" type="button" aria-label="Đóng thông tin">✕</button>
       </div>
@@ -659,7 +662,7 @@
           <h3 id="zoneModalTitle">Lưu Địa Bàn Bán Hàng</h3>
           <button id="btnCancelZoneModal" type="button" class="ghost-icon sm" aria-label="Đóng">✕</button>
         </div>
-        <input id="zoneNameInput" type="text" maxlength="44" placeholder="Ví dụ: Tuyến 1 — Phường 5 & 6…" />
+        <input id="zoneNameInput" type="text" maxlength="44" placeholder="Ví dụ: Tuyến 1 — P. Tân Thành & An Xuyên…" />
         <div id="zoneColorPicker" class="color-swatch-row"></div>
         <div class="modal-actions">
           <button id="btnConfirmSaveZone" type="button" class="mini-btn ok-btn">Lưu địa bàn</button>

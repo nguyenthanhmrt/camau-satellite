@@ -71,6 +71,7 @@ import {
   minDistanceToRouteMeters,
   speakVi
 } from "./navigation.js";
+import { MERGED_WARDS, PROVINCE_MERGED_INFO } from "./merged-admin.js";
 
 const STORAGE_KEYS = {
   basemap: "camau_sat_basemap_v4",
@@ -94,6 +95,7 @@ const state = {
   showZones: true,
   showHeatmap: false,
   showCrosshair: true,
+  showWardBounds: false,
   showCorridors: false,
   activeLandmarkId: "overview",
   cleanView: false,
@@ -309,6 +311,7 @@ const el = {
   btnRadar: document.getElementById("btnRadar"),
   btnPoi: document.getElementById("btnPoi"),
   btnSwipe: document.getElementById("btnSwipe"),
+  btnWardBounds: document.getElementById("btnWardBounds"),
   btnCorridors: document.getElementById("btnCorridors"),
   btnShare: document.getElementById("btnShare"),
   btnPinCenter: document.getElementById("btnPinCenter"),
@@ -361,6 +364,7 @@ const el = {
   chkZones: document.getElementById("chkZones"),
   chkHeatmap: document.getElementById("chkHeatmap"),
   chkCrosshair: document.getElementById("chkCrosshair"),
+  chkWardBounds: document.getElementById("chkWardBounds"),
   chkCorridors: document.getElementById("chkCorridors"),
   btnZoomIn: document.getElementById("btnZoomIn"),
   btnZoomOut: document.getElementById("btnZoomOut"),
@@ -466,6 +470,7 @@ let zoneLayer;
 let zoneDraftLayer;
 let isochroneLayer;
 let crmRouteLayer;
+let wardBoundsLayer;
 let corridorLayer;
 let measureLayer;
 let savedShapeLayer;
@@ -582,6 +587,7 @@ function initMap() {
   poiLayer = L.layerGroup().addTo(map);
   customerLayer = L.layerGroup().addTo(map);
   crmRouteLayer = L.layerGroup().addTo(map);
+  wardBoundsLayer = L.layerGroup();
   corridorLayer = L.layerGroup();
   savedShapeLayer = L.layerGroup().addTo(map);
   measureLayer = L.layerGroup().addTo(map);
@@ -589,6 +595,7 @@ function initMap() {
   gpsLayer = L.layerGroup().addTo(map);
   heatmapLayer = createCustomerHeatmapLayer();
 
+  buildWardBounds();
   buildCorridors();
   applyBasemap(state.basemapId, false);
   applyFilter(state.filterId, false);
@@ -1003,7 +1010,7 @@ function customerToPlace(cust) {
   return {
     id: cust.id, icon: lbl.icon, name: cust.name, tag: `KHÁCH HÀNG · ${lbl.name.toUpperCase()}`,
     lat: cust.lat, lng: cust.lng, zoom: 18, closeZoom: 19,
-    desc: parts.join(" · ") || "Khách hàng đã gắn nhãn trên bản đồ vệ tinh TP. Cà Mau.",
+    desc: parts.join(" · ") || "Khách hàng đã gắn nhãn trên bản đồ vệ tinh Tỉnh Cà Mau.",
     isCustomer: true, customerData: cust
   };
 }
@@ -1449,7 +1456,7 @@ async function shareLocation(place = null) {
   const lat = place ? place.lat : getCurrentCenter().lat;
   const lng = place ? place.lng : getCurrentCenter().lng;
   const z = place ? (place.zoom || 17) : getCurrentZoom();
-  const label = place ? place.name : "TP. Cà Mau (Vệ tinh)";
+  const label = place ? place.name : "Tỉnh Cà Mau (Vệ tinh)";
   const base = window.location.href.split("?")[0].split("#")[0];
   const url = `${base}?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}&z=${z}&mode=${state.is3D ? "3d" : "2d"}&label=${encodeURIComponent(label)}`;
   if (navigator.share) { try { await navigator.share({ title: label, text: `${label} — Cà Mau Satellite Pro`, url }); return; } catch (err) { if (err?.name === "AbortError") return; } }
@@ -2028,7 +2035,7 @@ async function scanExtraCivicFromOsm() {
   const extras = await fetchOsmCivicExtras(getCurrentCenter(), groups, 6000);
   el.btnCivicScanOsm.textContent = "🔄 Quét thêm OSM";
   if (!extras) {
-    showToast("Máy chủ OSM đang bận — đang hiển thị dữ liệu cơ quan TP. Cà Mau có sẵn");
+    showToast("Máy chủ OSM đang bận — đang hiển thị dữ liệu cơ quan Tỉnh Cà Mau (sau sáp nhập 2025)");
     return;
   }
 
@@ -2047,8 +2054,67 @@ async function scanExtraCivicFromOsm() {
   showToast(added > 0 ? `Đã quét bổ sung thêm ${added} trụ sở từ OpenStreetMap!` : "Đã cập nhật đầy đủ các trụ sở trong vùng đang xem");
 }
 
+function wardToPlace(w) {
+  return {
+    id: `ward_${w.id}`,
+    icon: "🗺️",
+    shortName: w.name,
+    name: `${w.name} (Sau sáp nhập 2025)`,
+    tag: `${w.areaGroup.toUpperCase()} · ${PROVINCE_MERGED_INFO.resolution}`,
+    lat: w.lat,
+    lng: w.lng,
+    zoom: 13,
+    closeZoom: 15,
+    desc: `Sáp nhập từ: ${w.mergedFrom}. Trụ sở UBND: ${w.ubnd}. Công an phường: ${w.police}. Cổng TTĐT: ${w.portal}.`
+  };
+}
+
+function buildWardBounds() {
+  MERGED_WARDS.forEach((w) => {
+    const poly = L.polygon(w.coords, {
+      color: w.color,
+      weight: 2.2,
+      dashArray: "5 4",
+      fillColor: w.color,
+      fillOpacity: 0.14
+    }).addTo(wardBoundsLayer);
+    poly.bindTooltip(`<strong>${w.name}</strong><br/><small>${w.mergedFrom}</small>`, {
+      sticky: true,
+      className: "corridor-label"
+    });
+    poly.on("click", () => {
+      if (state.measureActive || state.pickingForCrm || state.drawingZone) return;
+      focusPlace(wardToPlace(w), true);
+    });
+    L.circleMarker([w.lat, w.lng], {
+      radius: 4.5,
+      color: "#fff",
+      weight: 1.5,
+      fillColor: w.color,
+      fillOpacity: 1
+    })
+      .bindTooltip(w.name, { permanent: true, direction: "top", offset: [0, -5], className: "corridor-label" })
+      .on("click", () => focusPlace(wardToPlace(w), true))
+      .addTo(wardBoundsLayer);
+  });
+}
+
+function toggleWardBounds(force) {
+  const next = typeof force === "boolean" ? force : !state.showWardBounds;
+  state.showWardBounds = next;
+  el.btnWardBounds.classList.toggle("active", next);
+  el.chkWardBounds.checked = next;
+  if (next) {
+    wardBoundsLayer.addTo(map);
+    if (state.is3D) toggle3D(false);
+    showToast("Đã bật ranh giới 09 Phường mới Tỉnh Cà Mau (sau 01/07/2025) — Chạm từng phường để xem chi tiết!", 3600);
+  } else {
+    map.removeLayer(wardBoundsLayer);
+  }
+}
+
 function buildCorridors() {
-  L.polygon(CAMAU_URBAN_RING, { color: "#38bdf8", weight: 1.8, dashArray: "6 6", fillColor: "#38bdf8", fillOpacity: 0.06, interactive: false }).bindTooltip("Vùng lõi nội ô TP. Cà Mau", { sticky: true, className: "corridor-label" }).addTo(corridorLayer);
+  L.polygon(CAMAU_URBAN_RING, { color: "#38bdf8", weight: 1.8, dashArray: "6 6", fillColor: "#38bdf8", fillOpacity: 0.06, interactive: false }).bindTooltip("Vùng lõi trung tâm Cà Mau (4 Phường mới)", { sticky: true, className: "corridor-label" }).addTo(corridorLayer);
   CAMAU_CORRIDORS.forEach((route) => {
     L.polyline(route.coords, { color: route.color, weight: route.weight, opacity: 0.88, dashArray: route.dashArray || undefined }).bindTooltip(route.name, { sticky: true, className: "corridor-label" }).addTo(corridorLayer);
     const mid = route.coords[Math.floor(route.coords.length / 2)];
@@ -2059,7 +2125,7 @@ function buildCorridors() {
 function toggleCorridors(force) {
   const next = typeof force === "boolean" ? force : !state.showCorridors;
   state.showCorridors = next; el.btnCorridors.classList.toggle("active", next); el.chkCorridors.checked = next;
-  if (next) { corridorLayer.addTo(map); if (state.is3D) toggle3D(false); showToast("Đã bật lớp sông & tuyến huyết mạch TP. Cà Mau"); }
+  if (next) { corridorLayer.addTo(map); if (state.is3D) toggle3D(false); showToast("Đã bật lớp sông & tuyến huyết mạch Tỉnh Cà Mau"); }
   else map.removeLayer(corridorLayer);
 }
 
@@ -2144,7 +2210,7 @@ function openDetailCard(place) {
   closeMapActionSheet();
   el.detailTag.textContent = place.tag || "GHIM CÁ NHÂN";
   el.detailTitle.textContent = place.name;
-  el.detailDesc.textContent = place.desc || "Tọa độ đã lưu trên bản đồ vệ tinh TP. Cà Mau.";
+  el.detailDesc.textContent = place.desc || "Tọa độ đã lưu trên bản đồ vệ tinh Tỉnh Cà Mau.";
   el.detailCoords.textContent = `${place.lat.toFixed(4)}° N, ${place.lng.toFixed(4)}° E`;
   el.btnDetailDirections.href = `https://www.google.com/maps/dir/?api=1&destination=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
   el.btnDetailStreetView.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
@@ -2269,7 +2335,7 @@ function startTour() {
   if (state.measureActive) toggleMeasure(false); closePanels();
   state.tourActive = true; el.btnTour.classList.add("active"); el.tourIconPlay.classList.add("hidden"); el.tourIconPause.classList.remove("hidden");
   const idx = LANDMARKS.findIndex((l) => l.id === state.activeLandmarkId);
-  state.tourIndex = idx >= 0 ? (idx + 1) % LANDMARKS.length : 1; showToast("Bắt đầu bay tham quan TP. Cà Mau"); runTourStep();
+  state.tourIndex = idx >= 0 ? (idx + 1) % LANDMARKS.length : 1; showToast("Bắt đầu bay tham quan Tỉnh Cà Mau"); runTourStep();
 }
 function runTourStep() { if (!state.tourActive) return; focusPlace(LANDMARKS[state.tourIndex], true); state.tourIndex = (state.tourIndex + 1) % LANDMARKS.length; state.tourTimer = setTimeout(runTourStep, 5200); }
 function stopTour(notify = true) { state.tourActive = false; clearTimeout(state.tourTimer); el.btnTour.classList.remove("active"); el.tourIconPlay.classList.remove("hidden"); el.tourIconPause.classList.add("hidden"); if (notify) showToast("Đã dừng bay tự động"); }
@@ -2278,16 +2344,17 @@ async function handleSearch(ev) {
   ev.preventDefault();
   const q = el.searchInput.value.trim(); if (!q) { renderSearchSuggestions(""); return; }
   const normalized = q.toLowerCase();
+  const wardHits = MERGED_WARDS.filter((w) => w.name.toLowerCase().includes(normalized) || w.mergedFrom.toLowerCase().includes(normalized)).map(wardToPlace);
   const crmHits = state.crmUnlocked ? state.customers.filter((c) => c.name.toLowerCase().includes(normalized) || (c.phone || "").toLowerCase().includes(normalized) || (c.address || "").toLowerCase().includes(normalized)).map(customerToPlace) : [];
-  const civicHits = getAllCivicPlaces().filter((p) => p.name.toLowerCase().includes(normalized) || (p.address || "").toLowerCase().includes(normalized)).map(civicToPlace);
+  const civicHits = getAllCivicPlaces().filter((p) => p.name.toLowerCase().includes(normalized) || (p.address || "").toLowerCase().includes(normalized) || (p.desc || "").toLowerCase().includes(normalized)).map(civicToPlace);
   const localHits = getAllPlaces().filter((p) => p.name.toLowerCase().includes(normalized) || (p.shortName || "").toLowerCase().includes(normalized));
-  el.searchResults.innerHTML = '<div class="search-item"><span>Đang tìm tại Cà Mau…</span></div>';
+  el.searchResults.innerHTML = '<div class="search-item"><span>Đang tìm trên toàn Tỉnh Cà Mau mới…</span></div>';
   let remoteHits = [];
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=vn&viewbox=104.65,9.45,105.45,8.55&q=${encodeURIComponent(q + " Cà Mau")}`, { headers: { "Accept-Language": "vi" } });
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=vn&viewbox=104.65,9.65,105.90,8.50&q=${encodeURIComponent(q + " Cà Mau")}`, { headers: { "Accept-Language": "vi" } });
     if (res.ok) remoteHits = (await res.json()).map((item, idx) => ({ id: `osm_${idx}_${item.place_id}`, icon: "🔎", name: item.display_name.split(",")[0], tag: "KẾT QUẢ TÌM KIẾM", lat: parseFloat(item.lat), lng: parseFloat(item.lon), zoom: 17, closeZoom: 19, desc: item.display_name }));
   } catch {}
-  const combined = [...civicHits, ...crmHits, ...localHits, ...remoteHits];
+  const combined = [...wardHits, ...civicHits, ...crmHits, ...localHits, ...remoteHits];
   el.searchResults.innerHTML = "";
   if (!combined.length) { el.searchResults.innerHTML = '<div class="search-item"><span>Không tìm thấy kết quả phù hợp.</span></div>'; return; }
   combined.slice(0, 8).forEach((place) => {
@@ -2299,9 +2366,9 @@ async function handleSearch(ev) {
 
 function renderSearchSuggestions(filterText) {
   const q = filterText.trim().toLowerCase();
-  const pool = [...getAllCivicPlaces().map(civicToPlace), ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []), ...getAllPlaces()];
+  const pool = [...MERGED_WARDS.map(wardToPlace), ...getAllCivicPlaces().map(civicToPlace), ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []), ...getAllPlaces()];
   el.searchResults.innerHTML = "";
-  pool.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q)).slice(0, 6).forEach((place) => {
+  pool.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q) || (p.desc || "").toLowerCase().includes(q)).slice(0, 6).forEach((place) => {
     const item = document.createElement("button"); item.type = "button"; item.className = "search-item";
     item.innerHTML = `<strong>${place.icon || "📍"} ${place.name}</strong><span>${place.tag || "Địa danh"}</span>`;
     item.addEventListener("click", () => { closePanels(); focusPlace(place, true); }); el.searchResults.appendChild(item);
@@ -2341,7 +2408,7 @@ async function navigateDirectlyTo(place) {
       const c = getCurrentCenter();
       const tooClose = haversineMeters(c.lat, c.lng, place.lat, place.lng) < 80;
       state.navOrigin = tooClose
-        ? { lat: CAMAU_OVERVIEW.center[0], lng: CAMAU_OVERVIEW.center[1], name: "Trung tâm TP. Cà Mau" }
+        ? { lat: CAMAU_OVERVIEW.center[0], lng: CAMAU_OVERVIEW.center[1], name: "Trung tâm Cà Mau (P. Tân Thành)" }
         : { lat: c.lat, lng: c.lng, name: "Vị trí đang xem (Tâm bản đồ)" };
     }
     el.navFromInput.value = state.navOrigin.name;
@@ -2945,6 +3012,8 @@ function bindEvents() {
   el.btnSwipe.addEventListener("click", () => toggleSwipe());
   el.swipeRightSelect.addEventListener("change", () => { state.compareBasemapId = el.swipeRightSelect.value; if (state.swipeActive) mountCompareLayer(); });
   initSwipeDragging();
+  el.btnWardBounds.addEventListener("click", () => toggleWardBounds());
+  el.chkWardBounds.addEventListener("change", () => toggleWardBounds(el.chkWardBounds.checked));
   el.btnCorridors.addEventListener("click", () => toggleCorridors());
   el.chkCorridors.addEventListener("change", () => toggleCorridors(el.chkCorridors.checked));
   el.btnShare.addEventListener("click", () => shareLocation(null));
@@ -2967,7 +3036,7 @@ function bindEvents() {
   el.btnZoomIn.addEventListener("click", () => (state.is3D && !state.cssTiltFallback ? globe3D.zoomIn() : map.zoomIn()));
   el.btnZoomOut.addEventListener("click", () => (state.is3D && !state.cssTiltFallback ? globe3D.zoomOut() : map.zoomOut()));
   el.btnGPS.addEventListener("click", locateUserGPS);
-  el.btnOverview.addEventListener("click", () => { if (state.tourActive) stopTour(false); focusPlace(LANDMARKS[0], false); el.detailCard.classList.add("hidden"); showToast("Toàn cảnh TP. Cà Mau"); });
+  el.btnOverview.addEventListener("click", () => { if (state.tourActive) stopTour(false); focusPlace(LANDMARKS[0], false); el.detailCard.classList.add("hidden"); showToast("Trung tâm Tỉnh Cà Mau"); });
   el.btnTour.addEventListener("click", () => (state.tourActive ? stopTour(true) : startTour()));
 
   el.btnMeasure.addEventListener("click", () => toggleMeasure());

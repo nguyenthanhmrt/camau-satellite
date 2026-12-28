@@ -153,7 +153,7 @@ export function printFieldReport({ customers, zoneStats, stats, getLabelFn, form
     : `<tr><td colspan="6" style="color:#64748b">Chưa có dữ liệu khách hàng</td></tr>`;
 
   const html = `<!DOCTYPE html>
-<html lang="vi"><head><meta charset="UTF-8"><title>Báo cáo Khách hàng TP. Cà Mau</title>
+<html lang="vi"><head><meta charset="UTF-8"><title>Báo cáo Khách hàng Tỉnh Cà Mau</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 20px; font-size: 12px; }
   h1 { margin: 0 0 4px; font-size: 18px; color: #0369a1; }
@@ -168,8 +168,8 @@ export function printFieldReport({ customers, zoneStats, stats, getLabelFn, form
   th { background: #e2e8f0; font-size: 11px; }
   small { color: #64748b; }
 </style></head><body>
-  <h1>BÁO CÁO TUYẾN & KHÁCH HÀNG TP. CÀ MAU</h1>
-  <p class="sub">Xuất từ Cà Mau Satellite Pro v6 · Thời gian: ${esc(nowStr)}</p>
+  <h1>BÁO CÁO TUYẾN & KHÁCH HÀNG TỈNH CÀ MAU</h1>
+  <p class="sub">Xuất từ Cà Mau Satellite Pro v8 (Dữ liệu sau sáp nhập 2025) · Thời gian: ${esc(nowStr)}</p>
   <div class="kpis">
     <div class="kpi"><span>Tổng khách hàng</span><strong>${stats.total}</strong></div>
     <div class="kpi"><span>Đến hẹn / Quá hạn</span><strong>${stats.dueCount}</strong></div>

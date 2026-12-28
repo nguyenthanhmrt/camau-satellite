@@ -9,7 +9,7 @@ export const CIVIC_GROUPS = [
   },
   {
     id: "ubnd",
-    name: "UBND & Hành chính",
+    name: "UBND & Hành chính công",
     short: "UBND",
     icon: "🏛️",
     color: "#dc2626",
@@ -17,7 +17,7 @@ export const CIVIC_GROUPS = [
   },
   {
     id: "justice",
-    name: "Tòa án & Sở ngành",
+    name: "Tòa án, VKS & Sở ngành",
     short: "Tòa án/Sở",
     icon: "⚖️",
     color: "#7c3aed",
@@ -41,8 +41,8 @@ export const CIVIC_GROUPS = [
   },
   {
     id: "utility",
-    name: "Điện lực, Thuế, Bưu điện",
-    short: "Tiện ích công",
+    name: "Thuế, Điện lực, Bưu điện",
+    short: "Thuế/Tiện ích",
     icon: "⚡",
     color: "#059669",
     osmFilter: '["amenity"~"^(post_office|bank)$"]'
@@ -53,270 +53,411 @@ export function getCivicGroup(id) {
   return CIVIC_GROUPS.find((g) => g.id === id) || CIVIC_GROUPS[0];
 }
 
-/* Danh sách trụ sở cơ quan hành chính & công cộng trọng điểm TP. Cà Mau (hiển thị tức thì) */
+/* Danh sách trụ sở cơ quan hành chính & công cộng Tỉnh Cà Mau SAU SÁP NHẬP 01/07/2025
+ * Nguồn chính thống: Cổng TTĐT Tỉnh Cà Mau (camau.gov.vn), Công an tỉnh Cà Mau, NQ 1655/NQ-UBTVQH15.
+ * Bỏ cấp huyện; toàn tỉnh gồm 09 phường (An Xuyên, Tân Thành, Lý Văn Lâm, Hòa Thành, Bạc Liêu, Vĩnh Trạch, Hiệp Thành, Giá Rai, Láng Tròn) & 55 xã.
+ */
 export const CAMAU_CIVIC_PLACES = [
-  /* ----- CÔNG AN & PCCC ----- */
+  /* ----- CÔNG AN TỈNH & CÔNG AN 09 PHƯỜNG MỚI (SAU 01/07/2025) ----- */
   {
     id: "civ_catinh",
     groupId: "police",
-    name: "Công an Tỉnh Cà Mau",
-    address: "47 Bùi Thị Trường, Phường 5, TP. Cà Mau",
+    name: "Công an Tỉnh Cà Mau (Trụ sở chính)",
+    address: "47 Bùi Thị Trường, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903831217",
     hotline: "113",
     lat: 9.18115,
     lng: 105.15365,
-    desc: "Trụ sở Công an tỉnh Cà Mau — tiếp nhận tin báo an ninh trật tự, quản lý hành chính & xuất nhập cảnh."
+    desc: "Trụ sở chính Công an Tỉnh Cà Mau sau sáp nhập 01/07/2025 — quản lý an ninh trật tự, xuất nhập cảnh và hành chính cấp tỉnh."
   },
   {
-    id: "civ_catp",
+    id: "civ_catinh_cs2",
     groupId: "police",
-    name: "Công an Thành phố Cà Mau",
-    address: "118 Mậu Thân, Phường 9 / An Xuyên, TP. Cà Mau",
-    phone: "02903831113",
+    name: "Công an Tỉnh Cà Mau (Cơ sở Bạc Liêu)",
+    address: "Khu hành chính Phường Bạc Liêu, Tỉnh Cà Mau",
+    phone: "113",
     hotline: "113",
-    lat: 9.207993,
-    lng: 105.149144,
-    desc: "Trụ sở Công an TP. Cà Mau — giải quyết thủ tục CCCD/VNeID, hộ khẩu, trật tự đô thị nội ô."
+    lat: 9.29521,
+    lng: 105.72948,
+    desc: "Điểm tiếp nhận thủ tục hành chính (CSGT, QLHC, XNC…) của Công an Tỉnh Cà Mau tại khu vực phía Đông (Bạc Liêu cũ)."
   },
   {
     id: "civ_pccc",
     groupId: "police",
-    name: "Phòng Cảnh sát PCCC & CNCH Cà Mau",
-    address: "Khu vực Trần Hưng Đạo, TP. Cà Mau",
+    name: "Phòng Cảnh sát PCCC & CNCH Tỉnh Cà Mau",
+    address: "Trần Hưng Đạo, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "114",
     hotline: "114",
     lat: 9.1839,
     lng: 105.1632,
-    desc: "Lực lượng Phòng cháy chữa cháy và Cứu nạn cứu hộ tỉnh Cà Mau — Đường dây nóng khẩn cấp 114."
+    desc: "Lực lượng Phòng cháy chữa cháy và Cứu nạn cứu hộ Tỉnh Cà Mau — Đường dây nóng khẩn cấp 114."
   },
   {
     id: "civ_csgt",
     groupId: "police",
     name: "Phòng Cảnh sát Giao thông (PC08)",
-    address: "Quốc lộ 1A, khu vực cửa ngõ TP. Cà Mau",
+    address: "Quốc lộ 1A, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903831115",
     hotline: "113",
     lat: 9.1904,
     lng: 105.1798,
-    desc: "Trụ sở Phòng CSGT Công an tỉnh — đăng ký xe cơ giới, xử lý vi phạm và bảo đảm trật tự giao thông."
+    desc: "Trụ sở Phòng CSGT Công an tỉnh — đăng ký xe, xử lý vi phạm và bảo đảm trật tự giao thông toàn tỉnh."
   },
   {
     id: "civ_bv_ca",
     groupId: "police",
     name: "Bệnh viện Công an Tỉnh Cà Mau",
-    address: "Bùi Thị Trường, Phường 5, TP. Cà Mau",
+    address: "Bùi Thị Trường, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903831217",
-    lat: 9.181527,
-    lng: 105.153147,
-    desc: "Cơ sở y tế trực thuộc Công an tỉnh Cà Mau tại đường Bùi Thị Trường."
+    lat: 9.18153,
+    lng: 105.15315,
+    desc: "Cơ sở y tế trực thuộc Công an Tỉnh Cà Mau tại Phường Tân Thành."
   },
   {
-    id: "civ_cap1",
+    id: "civ_ca_anxuyen",
     groupId: "police",
-    name: "Công an Phường 1",
-    address: "Khu vực Ngô Quyền – Lý Văn Lâm, Phường 1",
-    phone: "113",
-    lat: 9.1846,
-    lng: 105.1469,
-    desc: "Trụ sở Công an Phường 1, trực ban an ninh trật tự và hỗ trợ cư trú 24/7."
+    name: "Công an Phường An Xuyên",
+    address: "Số 09, Đường số 2, Phường An Xuyên, Tỉnh Cà Mau (CA P.2 cũ)",
+    phone: "02903831107",
+    hotline: "113",
+    lat: 9.1768,
+    lng: 105.1494,
+    desc: "Trụ sở Công an Phường An Xuyên sau sáp nhập (phụ trách địa bàn P.1, P.2, P.9, P.Tân Xuyên & xã An Xuyên cũ). Trực ban 24/7."
   },
   {
-    id: "civ_cap5",
+    id: "civ_ca_tanthanh",
     groupId: "police",
-    name: "Công an Phường 5",
-    address: "Khu vực Trần Hưng Đạo, Phường 5",
-    phone: "113",
-    lat: 9.1802,
-    lng: 105.1588,
-    desc: "Trụ sở Công an Phường 5, trung tâm khu đô thị phía Đông nội ô TP. Cà Mau."
+    name: "Công an Phường Tân Thành",
+    address: "Số 17, KĐT Happy Home, Khóm 2, Phường Tân Thành, Tỉnh Cà Mau",
+    phone: "02903696588",
+    hotline: "113",
+    lat: 9.1928,
+    lng: 105.1762,
+    desc: "Trụ sở Công an Phường Tân Thành sau sáp nhập (phụ trách P.5, Tân Thành & phần P.6, P.7, Định Bình, Tắc Vân cũ)."
   },
   {
-    id: "civ_cap7",
+    id: "civ_ca_lyvanlam",
     groupId: "police",
-    name: "Công an Phường 7",
-    address: "Khu vực Chợ Cà Mau, Phường 7",
-    phone: "113",
-    lat: 9.1774,
-    lng: 105.1471,
-    desc: "Trụ sở Công an Phường 7, phụ trách khu vực Chợ Cà Mau và ngã ba sông Gành Hào."
+    name: "Công an Phường Lý Văn Lâm",
+    address: "Đường Nguyễn Tất Thành, Phường Lý Văn Lâm, Tỉnh Cà Mau (CA P.8 cũ)",
+    phone: "02903831050",
+    hotline: "113",
+    lat: 9.1665,
+    lng: 105.1449,
+    desc: "Trụ sở Công an Phường Lý Văn Lâm sau sáp nhập (phụ trách P.8, xã Lý Văn Lâm & phần xã Lợi An cũ)."
+  },
+  {
+    id: "civ_ca_hoathanh",
+    groupId: "police",
+    name: "Công an Phường Hòa Thành",
+    address: "Khóm Cái Nai, Phường Hòa Thành, Tỉnh Cà Mau (CA xã Hòa Tân cũ)",
+    phone: "02903675113",
+    hotline: "113",
+    lat: 9.1274,
+    lng: 105.2043,
+    desc: "Trụ sở Công an Phường Hòa Thành sau sáp nhập (phụ trách xã Hòa Tân, Hòa Thành & phần P.6, P.7, Định Bình, Tắc Vân cũ)."
+  },
+  {
+    id: "civ_ca_baclieu",
+    groupId: "police",
+    name: "Công an Phường Bạc Liêu",
+    address: "Số 01 Hòa Bình, Phường Bạc Liêu, Tỉnh Cà Mau",
+    phone: "02913932118",
+    hotline: "113",
+    lat: 9.2882,
+    lng: 105.7244,
+    desc: "Trụ sở Công an Phường Bạc Liêu (CA P.1 TP. Bạc Liêu cũ) trực thuộc Công an Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_ca_vinhtrach",
+    groupId: "police",
+    name: "Công an Phường Vĩnh Trạch",
+    address: "Khóm Công Điền, Phường Vĩnh Trạch, Tỉnh Cà Mau",
+    phone: "02913821094",
+    hotline: "113",
+    lat: 9.2981,
+    lng: 105.7815,
+    desc: "Trụ sở Công an Phường Vĩnh Trạch (CA xã Vĩnh Trạch cũ), Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_ca_hiepthanh",
+    groupId: "police",
+    name: "Công an Phường Hiệp Thành",
+    address: "Khóm Giồng Nhãn, Phường Hiệp Thành, Tỉnh Cà Mau",
+    phone: "02913836021",
+    hotline: "113",
+    lat: 9.2432,
+    lng: 105.7664,
+    desc: "Trụ sở Công an Phường Hiệp Thành, phụ trách địa bàn ven biển phía Đông Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_ca_giarai",
+    groupId: "police",
+    name: "Công an Phường Giá Rai",
+    address: "Số 007 Quốc lộ 1A, Khóm 1, Phường Giá Rai, Tỉnh Cà Mau",
+    phone: "02913850201",
+    hotline: "113",
+    lat: 9.2377,
+    lng: 105.4562,
+    desc: "Trụ sở Công an Phường Giá Rai trên trục Quốc lộ 1A, Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_ca_langtron",
+    groupId: "police",
+    name: "Công an Phường Láng Tròn",
+    address: "Khóm 2, Phường Láng Tròn, Tỉnh Cà Mau",
+    phone: "02913852731",
+    hotline: "113",
+    lat: 9.2968,
+    lng: 105.4726,
+    desc: "Trụ sở Công an Phường Láng Tròn, Tỉnh Cà Mau."
   },
 
-  /* ----- UBND & HÀNH CHÍNH CÔNG ----- */
+  /* ----- UBND TỈNH, TTPVHCC & UBND 09 PHƯỜNG MỚI (SAU 01/07/2025) ----- */
   {
     id: "civ_ubnd_tinh",
     groupId: "ubnd",
     name: "UBND Tỉnh Cà Mau",
-    address: "Số 02 Hùng Vương, Phường 5, TP. Cà Mau",
+    address: "Số 02 Hùng Vương, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903831352",
-    lat: 9.176084,
-    lng: 105.151868,
-    desc: "Trụ sở Ủy ban nhân dân tỉnh Cà Mau — cơ quan hành chính nhà nước cao nhất của tỉnh."
+    lat: 9.17608,
+    lng: 105.15187,
+    desc: "Trụ sở UBND & Văn phòng UBND Tỉnh Cà Mau (hợp nhất Cà Mau & Bạc Liêu từ 01/07/2025). Cổng TTĐT: camau.gov.vn."
   },
   {
-    id: "civ_ubnd_tp",
+    id: "civ_tthcc_1",
     groupId: "ubnd",
-    name: "UBND Thành phố Cà Mau",
-    address: "77 Ngô Quyền, Phường 9 / Trung tâm TP. Cà Mau",
-    phone: "02903831456",
-    lat: 9.178322,
-    lng: 105.147968,
-    desc: "Trụ sở Ủy ban nhân dân Thành phố Cà Mau và bộ phận tiếp công dân, hành chính đô thị."
-  },
-  {
-    id: "civ_tthcc",
-    groupId: "ubnd",
-    name: "Trung tâm Giải quyết TTHC Tỉnh Cà Mau",
-    address: "Tầng 1–2 Tòa nhà Viettel, 298 Trần Hưng Đạo, P.5",
+    name: "Trung tâm PVHCC Tỉnh Cà Mau (Điểm 1)",
+    address: "Tầng 1–2 Tòa nhà Viettel, 298 Trần Hưng Đạo, P. Tân Thành",
     phone: "02903818181",
     lat: 9.1819,
     lng: 105.1612,
-    desc: "Bộ phận Một cửa cấp tỉnh tiếp nhận và trả kết quả thủ tục hành chính công của người dân và doanh nghiệp."
+    desc: "Trụ sở chính Bộ phận Một cửa cấp tỉnh tiếp nhận và trả kết quả TTHC tại trung tâm Cà Mau."
   },
   {
-    id: "civ_ubnd_p1",
+    id: "civ_tthcc_2",
     groupId: "ubnd",
-    name: "UBND Phường 1",
-    address: "Đường Ngô Quyền, Phường 1, TP. Cà Mau",
-    lat: 9.1842,
-    lng: 105.1474,
-    desc: "Trụ sở Ủy ban nhân dân Phường 1 — chứng thực, hộ tịch và dịch vụ hành chính cơ sở."
+    name: "Trung tâm PVHCC Tỉnh Cà Mau (Điểm 2 – Bạc Liêu)",
+    address: "Đường Nguyễn Văn Linh, Khóm 10, Phường Bạc Liêu, Tỉnh Cà Mau",
+    phone: "02913822222",
+    lat: 9.31149,
+    lng: 105.72851,
+    desc: "Điểm tiếp nhận số 2 của Trung tâm Phục vụ Hành chính công Tỉnh Cà Mau phục vụ người dân khu vực Bạc Liêu cũ."
   },
   {
-    id: "civ_ubnd_p2",
+    id: "civ_ubnd_anxuyen",
     groupId: "ubnd",
-    name: "UBND Phường 2",
-    address: "Khu vực Phan Ngọc Hiển, Phường 2, TP. Cà Mau",
-    lat: 9.1759,
-    lng: 105.1502,
-    desc: "Trụ sở Ủy ban nhân dân Phường 2, ngay trung tâm nội ô TP. Cà Mau."
+    name: "UBND & TTPVHCC Phường An Xuyên",
+    address: "Số 07, Đường số 2, Khóm 4, Phường An Xuyên, Tỉnh Cà Mau",
+    phone: "02903832281",
+    lat: 9.1765,
+    lng: 105.1498,
+    desc: "Trụ sở HĐND, UBND & Trung tâm Phục vụ Hành chính công Phường An Xuyên (gộp P.1, P.2, P.9, Tân Xuyên & xã An Xuyên cũ). Web: anxuyen.camau.gov.vn."
   },
   {
-    id: "civ_ubnd_p5",
+    id: "civ_ubnd_tanthanh",
     groupId: "ubnd",
-    name: "UBND Phường 5",
-    address: "Đường Trần Hưng Đạo, Phường 5, TP. Cà Mau",
-    lat: 9.1795,
-    lng: 105.1596,
-    desc: "Trụ sở Ủy ban nhân dân Phường 5, khu vực trung tâm hành chính mới."
-  },
-  {
-    id: "civ_ubnd_p6",
-    groupId: "ubnd",
-    name: "UBND Phường 6",
-    address: "Đường Lý Thường Kiệt, Phường 6, TP. Cà Mau",
-    lat: 9.1746,
-    lng: 105.1715,
-    desc: "Trụ sở Ủy ban nhân dân Phường 6, gần khu vực Sân bay Cà Mau."
-  },
-  {
-    id: "civ_ubnd_p7",
-    groupId: "ubnd",
-    name: "UBND Phường 7",
-    address: "Đường Phan Bội Châu, Phường 7, TP. Cà Mau",
-    lat: 9.1779,
-    lng: 105.1462,
-    desc: "Trụ sở Ủy ban nhân dân Phường 7, khu vực bờ Bắc sông Gành Hào."
-  },
-  {
-    id: "civ_ubnd_p8",
-    groupId: "ubnd",
-    name: "UBND Phường 8",
-    address: "Đường Nguyễn Công Trứ, Phường 8, TP. Cà Mau",
-    lat: 9.1684,
-    lng: 105.1465,
-    desc: "Trụ sở Ủy ban nhân dân Phường 8, khu vực phía Nam sông Gành Hào."
-  },
-  {
-    id: "civ_ubnd_p9",
-    groupId: "ubnd",
-    name: "UBND Phường 9",
-    address: "Đường Nguyễn Trãi, Phường 9, TP. Cà Mau",
+    name: "UBND & TTPVHCC Phường Tân Thành",
+    address: "Đường số 17, KĐT Happy Home, Khóm 2, Phường Tân Thành, Tỉnh Cà Mau",
+    phone: "02903696587",
     lat: 9.1932,
-    lng: 105.1518,
-    desc: "Trụ sở Ủy ban nhân dân Phường 9, khu vực phía Bắc trung tâm thành phố."
+    lng: 105.1768,
+    desc: "Trụ sở UBND & Trung tâm PVHCC Phường Tân Thành (gộp P.5, Tân Thành & phần P.6, P.7, Định Bình, Tắc Vân cũ). Web: tanthanh.camau.gov.vn."
+  },
+  {
+    id: "civ_ubnd_lyvanlam",
+    groupId: "ubnd",
+    name: "UBND & TTPVHCC Phường Lý Văn Lâm",
+    address: "Số 01 Nguyễn Tất Thành, Khóm 1, Phường Lý Văn Lâm, Tỉnh Cà Mau",
+    phone: "02903818123",
+    lat: 9.1660,
+    lng: 105.1446,
+    desc: "Trụ sở UBND & Trung tâm PVHCC Phường Lý Văn Lâm (khu vực P.8 cũ, gộp P.8, xã Lý Văn Lâm & phần Lợi An)."
+  },
+  {
+    id: "civ_ubnd_hoathanh",
+    groupId: "ubnd",
+    name: "UBND & TTPVHCC Phường Hòa Thành",
+    address: "Khóm Cái Nai, Phường Hòa Thành, Tỉnh Cà Mau (xã Hòa Tân cũ)",
+    phone: "02903675009",
+    lat: 9.1279,
+    lng: 105.2048,
+    desc: "Trụ sở UBND & Trung tâm PVHCC Phường Hòa Thành (gộp Hòa Tân, Hòa Thành & phần P.6, P.7, Định Bình, Tắc Vân cũ). Web: hoathanh.camau.gov.vn."
+  },
+  {
+    id: "civ_ubnd_baclieu",
+    groupId: "ubnd",
+    name: "UBND Phường Bạc Liêu",
+    address: "Số 12 Trần Phú, Phường Bạc Liêu, Tỉnh Cà Mau",
+    lat: 9.28667,
+    lng: 105.72299,
+    desc: "Trụ sở UBND Phường Bạc Liêu (đơn vị cấp phường đông dân nhất Tỉnh Cà Mau mới sau sáp nhập)."
+  },
+  {
+    id: "civ_ubnd_vinhtrach",
+    groupId: "ubnd",
+    name: "UBND Phường Vĩnh Trạch",
+    address: "Số 355 QL91B, Khóm Công Điền, Phường Vĩnh Trạch, Tỉnh Cà Mau",
+    lat: 9.2974,
+    lng: 105.7808,
+    desc: "Trụ sở UBND Phường Vĩnh Trạch, Tỉnh Cà Mau. Web: vinhtrach.camau.gov.vn."
+  },
+  {
+    id: "civ_ubnd_hiepthanh",
+    groupId: "ubnd",
+    name: "UBND Phường Hiệp Thành",
+    address: "Đường Giồng Nhãn – Gò Cát, Khóm Giồng Nhãn, P. Hiệp Thành",
+    lat: 9.2426,
+    lng: 105.7658,
+    desc: "Trụ sở UBND Phường Hiệp Thành, vùng ven biển phía Đông Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_ubnd_giarai",
+    groupId: "ubnd",
+    name: "UBND Phường Giá Rai",
+    address: "Khóm 1, Phường Giá Rai, Tỉnh Cà Mau",
+    lat: 9.2385,
+    lng: 105.4555,
+    desc: "Trụ sở UBND Phường Giá Rai (khu vực trung tâm TX. Giá Rai cũ), Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_ubnd_langtron",
+    groupId: "ubnd",
+    name: "UBND Phường Láng Tròn",
+    address: "Khóm 2, Phường Láng Tròn, Tỉnh Cà Mau",
+    lat: 9.2962,
+    lng: 105.4718,
+    desc: "Trụ sở UBND Phường Láng Tròn, Tỉnh Cà Mau."
   },
 
-  /* ----- TÒA ÁN, VIỆN KIỂM SÁT & SỞ NGÀNH ----- */
+  /* ----- TÒA ÁN, VIỆN KIỂM SÁT, KHO BẠC & SỞ NGÀNH (SAU SÁP NHẬP 2025) ----- */
   {
     id: "civ_toaan",
     groupId: "justice",
     name: "Tòa án Nhân dân Tỉnh Cà Mau",
-    address: "Khu hành chính Phường 5, TP. Cà Mau",
+    address: "301 Tôn Đức Thắng, Khóm 8, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903831482",
-    lat: 9.1782,
-    lng: 105.1564,
-    desc: "Trụ sở Tòa án Nhân dân tỉnh Cà Mau tại khu hành chính trung tâm."
+    lat: 9.18397,
+    lng: 105.15911,
+    desc: "Trụ sở TAND Tỉnh Cà Mau hợp nhất (quản lý hệ thống 09 Tòa án nhân dân khu vực trên địa bàn tỉnh mới)."
   },
   {
     id: "civ_vks",
     groupId: "justice",
     name: "Viện Kiểm sát Nhân dân Tỉnh Cà Mau",
-    address: "Đường Hùng Vương, Phường 5, TP. Cà Mau",
+    address: "114 Phan Ngọc Hiển, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903831325",
-    lat: 9.1771,
-    lng: 105.1553,
-    desc: "Trụ sở Viện Kiểm sát Nhân dân tỉnh Cà Mau."
+    lat: 9.17554,
+    lng: 105.15659,
+    desc: "Trụ sở VKSND Tỉnh Cà Mau sau sáp nhập."
   },
   {
     id: "civ_khobac",
     groupId: "justice",
-    name: "Kho bạc Nhà nước Cà Mau",
-    address: "Đường An Dương Vương, Phường 7, TP. Cà Mau",
-    lat: 9.1789,
-    lng: 105.1519,
-    desc: "Kho bạc Nhà nước khu vực tỉnh Cà Mau."
+    name: "Kho bạc Nhà nước (PGD Cà Mau)",
+    address: "122–124 Phan Ngọc Hiển, Phường Tân Thành, Tỉnh Cà Mau",
+    lat: 9.1762,
+    lng: 105.1561,
+    desc: "Trụ sở giao dịch Kho bạc Nhà nước khu vực tại Phường Tân Thành, Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_so_nnmt",
+    groupId: "justice",
+    name: "Sở Nông nghiệp & Môi trường (CS1)",
+    address: "77 Ngô Quyền, Phường An Xuyên, Tỉnh Cà Mau",
+    lat: 9.17832,
+    lng: 105.14797,
+    desc: "Cơ sở 1 Sở Nông nghiệp và Môi trường Tỉnh Cà Mau (sắp xếp tại trụ sở UBND TP. Cà Mau cũ; CS2 tại 08 Nguyễn Tất Thành, P. Bạc Liêu)."
+  },
+  {
+    id: "civ_so_tc",
+    groupId: "justice",
+    name: "Sở Tài chính Tỉnh Cà Mau (CS1)",
+    address: "120 Phan Ngọc Hiển, Phường Tân Thành, Tỉnh Cà Mau",
+    lat: 9.1759,
+    lng: 105.1563,
+    desc: "Cơ sở 1 Sở Tài chính Tỉnh Cà Mau sau hợp nhất (CS2 đặt tại số 05 Nguyễn Tất Thành, Phường Bạc Liêu)."
+  },
+  {
+    id: "civ_so_xd",
+    groupId: "justice",
+    name: "Sở Xây dựng Tỉnh Cà Mau",
+    address: "265–269 Trần Hưng Đạo, Phường Tân Thành, Tỉnh Cà Mau",
+    lat: 9.1806,
+    lng: 105.1592,
+    desc: "Trụ sở chính Sở Xây dựng Tỉnh Cà Mau sau hợp nhất Sở Xây dựng & Sở GTVT."
+  },
+  {
+    id: "civ_so_vhttdl",
+    groupId: "justice",
+    name: "Sở Văn hóa, Thể thao & Du lịch (CS1)",
+    address: "01 Huyền Trân Công Chúa, Phường Tân Thành, Tỉnh Cà Mau",
+    lat: 9.18616,
+    lng: 105.1681,
+    desc: "Cơ sở 1 Sở VHTTDL Tỉnh Cà Mau (CS2 tại 09 Nguyễn Tất Thành, Phường Bạc Liêu)."
   },
 
-  /* ----- BỆNH VIỆN & Y TẾ ----- */
+  /* ----- BỆNH VIỆN & Y TẾ TUYẾN TỈNH ----- */
   {
     id: "civ_bvdk",
     groupId: "health",
     name: "Bệnh viện Đa khoa Tỉnh Cà Mau",
-    address: "16 Hải Thượng Lãn Ông, Khóm 6, TP. Cà Mau",
+    address: "16 Hải Thượng Lãn Ông, P. Hòa Thành (P.6 cũ), Tỉnh Cà Mau",
     phone: "02903831015",
     hotline: "115",
-    lat: 9.171128,
-    lng: 105.160775,
-    desc: "Bệnh viện Đa khoa tuyến tỉnh quy mô lớn nhất Cà Mau — Cấp cứu 24/7."
+    lat: 9.17113,
+    lng: 105.16078,
+    desc: "Bệnh viện Đa khoa tuyến tỉnh trọng điểm — Cấp cứu 24/7."
   },
   {
     id: "civ_bvsannhi",
     groupId: "health",
     name: "Bệnh viện Sản – Nhi Cà Mau",
-    address: "85 Lý Thường Kiệt, Khóm 4, TP. Cà Mau",
+    address: "85 Lý Thường Kiệt, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903567567",
-    lat: 9.174438,
-    lng: 105.155104,
+    lat: 9.17444,
+    lng: 105.1551,
     desc: "Bệnh viện chuyên khoa Sản và Nhi tuyến tỉnh Cà Mau."
   },
   {
     id: "civ_bvhoanmy",
     groupId: "health",
     name: "Bệnh viện Đa khoa Hoàn Mỹ Minh Hải",
-    address: "09 Lạc Long Quân, Phường 7, TP. Cà Mau",
+    address: "09 Lạc Long Quân, Khóm 2, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903575859",
-    lat: 9.174499,
-    lng: 105.151203,
-    desc: "Bệnh viện đa khoa tư nhân quy mô lớn ngay trung tâm TP. Cà Mau."
+    lat: 9.1745,
+    lng: 105.1512,
+    desc: "Bệnh viện đa khoa tư nhân quy mô lớn tại Phường Tân Thành."
   },
   {
     id: "civ_bvmedic",
     groupId: "health",
-    name: "Bệnh viện MEDIC Cà Mau",
-    address: "320 Trần Hưng Đạo, TP. Cà Mau",
+    name: "Bệnh viện Đa khoa MEDIC Cà Mau",
+    address: "320 Trần Hưng Đạo, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903826060",
-    lat: 9.188887,
-    lng: 105.171748,
-    desc: "Bệnh viện Đa khoa MEDIC Cà Mau trên trục đại lộ Trần Hưng Đạo."
+    lat: 9.18889,
+    lng: 105.17175,
+    desc: "Bệnh viện Đa khoa MEDIC Cà Mau gần KĐT Happy Home, Phường Tân Thành."
   },
   {
     id: "civ_bvkhuvuc",
     groupId: "health",
     name: "Bệnh viện Đa khoa Khu vực Cà Mau",
-    address: "Đường Lý Thái Tôn, TP. Cà Mau",
+    address: "Đường Lý Thái Tôn, Phường An Xuyên, Tỉnh Cà Mau",
     lat: 9.1805,
-    lng: 105.145586,
-    desc: "Cơ sở khám chữa bệnh khu vực nội ô phía Tây TP. Cà Mau."
+    lng: 105.14559,
+    desc: "Cơ sở khám chữa bệnh tại Phường An Xuyên, Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_bvdk_bl",
+    groupId: "health",
+    name: "Bệnh viện Đa khoa Bạc Liêu",
+    address: "06 Nguyễn Huệ, Phường Bạc Liêu, Tỉnh Cà Mau",
+    phone: "02913822974",
+    hotline: "115",
+    lat: 9.28346,
+    lng: 105.7196,
+    desc: "Bệnh viện đa khoa quy mô lớn phục vụ khu vực phía Đông (Phường Bạc Liêu) của Tỉnh Cà Mau mới."
   },
 
   /* ----- TRƯỜNG HỌC TRỌNG ĐIỂM ----- */
@@ -324,60 +465,60 @@ export const CAMAU_CIVIC_PLACES = [
     id: "civ_pnh",
     groupId: "edu",
     name: "THPT Chuyên Phan Ngọc Hiển",
-    address: "Đường Nguyễn Cư Trinh, TP. Cà Mau",
-    lat: 9.196273,
-    lng: 105.132994,
-    desc: "Trường Trung học phổ thông chuyên trọng điểm của tỉnh Cà Mau."
+    address: "Đường Nguyễn Cư Trinh, Phường An Xuyên, Tỉnh Cà Mau",
+    lat: 9.19627,
+    lng: 105.13299,
+    desc: "Trường Trung học phổ thông chuyên trọng điểm của Tỉnh Cà Mau."
   },
   {
     id: "civ_cdcm",
     groupId: "edu",
     name: "Trường Cao đẳng Cà Mau",
-    address: "126 Đường 3 Tháng 2, Phường 5, TP. Cà Mau",
-    lat: 9.181281,
-    lng: 105.164385,
-    desc: "Cơ sở đào tạo cao đẳng trọng điểm của tỉnh Cà Mau."
+    address: "126 Đường 3 Tháng 2, Phường Tân Thành, Tỉnh Cà Mau",
+    lat: 9.18128,
+    lng: 105.16439,
+    desc: "Cơ sở đào tạo cao đẳng trọng điểm tại Phường Tân Thành, Tỉnh Cà Mau."
   },
   {
     id: "civ_thhv",
     groupId: "edu",
     name: "Trường Tiểu học Hùng Vương",
-    address: "Đường Hùng Vương, Phường 5, TP. Cà Mau",
-    lat: 9.181405,
-    lng: 105.154487,
-    desc: "Trường tiểu học trung tâm trên đường Hùng Vương."
+    address: "Đường Hùng Vương, Phường Tân Thành, Tỉnh Cà Mau",
+    lat: 9.18141,
+    lng: 105.15449,
+    desc: "Trường tiểu học trung tâm tại Phường Tân Thành."
   },
 
-  /* ----- ĐIỆN LỰC, THUẾ, BƯU ĐIỆN ----- */
+  /* ----- THUẾ TỈNH, ĐIỆN LỰC, BƯU ĐIỆN ----- */
+  {
+    id: "civ_thue",
+    groupId: "utility",
+    name: "Thuế Tỉnh Cà Mau (Trụ sở chính)",
+    address: "292 Trần Hưng Đạo, Phường Tân Thành, Tỉnh Cà Mau",
+    phone: "02903831490",
+    lat: 9.1814,
+    lng: 105.1604,
+    desc: "Trụ sở Thuế Tỉnh Cà Mau theo mô hình mới 2025 (quản lý 08 Thuế cơ sở toàn tỉnh) — kê khai, mã số thuế & hóa đơn điện tử."
+  },
   {
     id: "civ_buudien",
     groupId: "utility",
     name: "Bưu điện Tỉnh Cà Mau",
-    address: "03 Lưu Tấn Tài, Phường 5, TP. Cà Mau",
+    address: "03 Lưu Tấn Tài, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "02903831400",
     lat: 9.1766,
     lng: 105.1511,
-    desc: "Bưu điện trung tâm tỉnh Cà Mau — chuyển phát, bưu chính công ích và dịch vụ hành chính."
+    desc: "Bưu điện trung tâm Tỉnh Cà Mau — chuyển phát, bưu chính công ích và dịch vụ hành chính."
   },
   {
     id: "civ_dienluc",
     groupId: "utility",
     name: "Công ty Điện lực Cà Mau",
-    address: "Trần Hưng Đạo, Phường 5, TP. Cà Mau",
+    address: "Trần Hưng Đạo, Phường Tân Thành, Tỉnh Cà Mau",
     phone: "19001006",
     lat: 9.1825,
     lng: 105.1605,
     desc: "Tổng đài CSKH Điện lực miền Nam 19001006 — giao dịch cấp điện và báo sự cố."
-  },
-  {
-    id: "civ_thue",
-    groupId: "utility",
-    name: "Cục Thuế Tỉnh Cà Mau",
-    address: "Đường Hùng Vương, Phường 5, TP. Cà Mau",
-    phone: "02903831490",
-    lat: 9.1778,
-    lng: 105.1572,
-    desc: "Cơ quan quản lý thuế tỉnh Cà Mau — hỗ trợ kê khai, mã số thuế và hóa đơn điện tử."
   }
 ];
 
@@ -434,7 +575,7 @@ export async function fetchOsmCivicExtras(center, activeGroupIds, radiusMeters =
         id: `civ_osm_${el.id}`,
         groupId,
         name,
-        address: addr || "Dữ liệu OpenStreetMap",
+        address: addr || "Dữ liệu OpenStreetMap 2025",
         phone: t.phone || t["contact:phone"] || "",
         lat,
         lng,

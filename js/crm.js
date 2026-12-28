@@ -376,9 +376,9 @@ export function buildCustomersCsv(customers) {
 export function buildSampleCsvTemplate() {
   const today = todayIsoDate();
   const sample = [
-    { name: "Đại lý Minh Phát (Mẫu)", phone: "0912345678", labelId: "today", address: "Đường Trần Hưng Đạo, P.5, TP. Cà Mau", nextVisit: today, note: "Cần giao hàng mẫu chiều nay", lat: 9.1786, lng: 105.1582, checkins: [] },
-    { name: "Cửa hàng Hải Sản Cô Ba (Mẫu)", phone: "0987654321", labelId: "vip", address: "Khu Chợ Cà Mau, P.7, TP. Cà Mau", nextVisit: addDaysIso(5), note: "Khách VIP đặt định kỳ", lat: 9.1779, lng: 105.1494, checkins: [] },
-    { name: "Quán Cafe Sân Vườn P.1 (Mẫu)", phone: "0909112233", labelId: "potential", address: "Đường Ngô Quyền, P.1, TP. Cà Mau", nextVisit: addDaysIso(7), note: "Đã gửi báo giá", lat: 9.1851, lng: 105.1478, checkins: [] }
+    { name: "Đại lý Minh Phát (Mẫu)", phone: "0912345678", labelId: "today", address: "Đường Trần Hưng Đạo, Phường Tân Thành, Tỉnh Cà Mau", nextVisit: today, note: "Cần giao hàng mẫu chiều nay", lat: 9.1786, lng: 105.1582, checkins: [] },
+    { name: "Cửa hàng Hải Sản Cô Ba (Mẫu)", phone: "0987654321", labelId: "vip", address: "Khu Chợ Cà Mau, Phường Tân Thành, Tỉnh Cà Mau", nextVisit: addDaysIso(5), note: "Khách VIP đặt định kỳ", lat: 9.1779, lng: 105.1494, checkins: [] },
+    { name: "Quán Cafe Sân Vườn An Xuyên (Mẫu)", phone: "0909112233", labelId: "potential", address: "Đường Ngô Quyền, Phường An Xuyên, Tỉnh Cà Mau", nextVisit: addDaysIso(7), note: "Đã gửi báo giá", lat: 9.1851, lng: 105.1478, checkins: [] }
   ];
   return buildCustomersCsv(sample);
 }

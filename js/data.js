@@ -100,19 +100,20 @@ export const POI_CATEGORIES = [
   }
 ];
 
+/* Địa danh nổi bật Tỉnh Cà Mau mới (cập nhật sau sáp nhập 01/07/2025: NQ 202/2025/QH15 & NQ 1655/NQ-UBTVQH15) */
 export const LANDMARKS = [
   {
     id: "overview",
     category: "urban",
     icon: "🛰️",
-    shortName: "Toàn cảnh TP",
-    name: "Toàn cảnh Thành phố Cà Mau",
-    tag: "TRUNG TÂM ĐÔ THỊ",
+    shortName: "Trung tâm CM",
+    name: "Trung tâm Đô thị Cà Mau (4 Phường mới)",
+    tag: "TRUNG TÂM HÀNH CHÍNH TỈNH",
     lat: 9.1775,
     lng: 105.1545,
     zoom: 14,
     closeZoom: 16,
-    desc: "Đô thị trung tâm cực Nam Tổ quốc, nổi bật với mạng lưới sông rạch giao nhau giữa sông Gành Hào, kênh Quản Lộ – Phụng Hiệp và các khu đô thị mới."
+    desc: "Trung tâm chính trị – hành chính Tỉnh Cà Mau sau sáp nhập 01/07/2025 (hợp nhất Cà Mau & Bạc Liêu, 7.942,39 km², 64 xã/phường), gồm 4 phường lõi: An Xuyên, Tân Thành, Lý Văn Lâm và Hòa Thành."
   },
   {
     id: "ganh-hao",
@@ -125,20 +126,20 @@ export const LANDMARKS = [
     lng: 105.1489,
     zoom: 16,
     closeZoom: 18,
-    desc: "Dòng sông biểu tượng chảy xuyên lòng TP. Cà Mau, nối giao thương đường thủy tấp nập từ các phường trung tâm thẳng ra cửa biển Đông."
+    desc: "Dòng sông biểu tượng chảy qua giữa Phường An Xuyên, Phường Tân Thành và Phường Lý Văn Lâm, kết nối giao thương đường thủy thẳng ra cửa biển Đông."
   },
   {
     id: "cho-camau",
     category: "urban",
     icon: "🏪",
     shortName: "Chợ Cà Mau",
-    name: "Khu Chợ Cà Mau & Bờ Kè",
+    name: "Khu Chợ Cà Mau & Bờ Kè (P. Tân Thành)",
     tag: "THƯƠNG MẠI TRUNG TÂM",
     lat: 9.1781,
     lng: 105.1496,
     zoom: 17,
     closeZoom: 19,
-    desc: "Khu chợ trung tâm sầm uất nằm sát ngã ba sông Phường 7, nổi bật với cấu trúc phố thị ven sông và các bến tàu đặc trưng miền Tây."
+    desc: "Khu chợ trung tâm sầm uất tại Phường Tân Thành (khu vực Phường 7 cũ) sát ngã ba sông Gành Hào, nổi bật với cấu trúc phố thị ven sông và các bến tàu miền Tây."
   },
   {
     id: "airport",
@@ -151,7 +152,7 @@ export const LANDMARKS = [
     lng: 105.1794,
     zoom: 16,
     closeZoom: 18,
-    desc: "Nằm tại Phường 6 phía Đông thành phố với đường băng thẳng hướng Đông–Tây cực dễ nhận diện từ vệ tinh. Thử đo chiều dài đường băng bằng công cụ Đo!"
+    desc: "Tọa lạc tại 93 Lý Thường Kiệt, Khóm 5, Phường Tân Thành với đường băng hướng Đông–Tây cực dễ nhận diện từ vệ tinh. Thử đo chiều dài đường băng bằng công cụ Đo!"
   },
   {
     id: "hung-vuong",
@@ -159,12 +160,12 @@ export const LANDMARKS = [
     icon: "🏛️",
     shortName: "CV Hùng Vương",
     name: "Quảng trường & Công viên Hùng Vương",
-    tag: "KHÔNG GIAN CÔNG CỘNG",
+    tag: "TRUNG TÂM P. TÂN THÀNH",
     lat: 9.1788,
     lng: 105.1578,
     zoom: 16,
     closeZoom: 18,
-    desc: "Trục quảng trường và không gian đô thị hiện đại trải dọc đại lộ Trần Hưng Đạo – Hùng Vương, nơi diễn ra các sự kiện lớn của tỉnh."
+    desc: "Trục quảng trường và không gian hành chính – đô thị hiện đại trải dọc đại lộ Trần Hưng Đạo – Hùng Vương, Phường Tân Thành, nơi diễn ra các sự kiện lớn của tỉnh."
   },
   {
     id: "vuon-chim",
@@ -172,12 +173,12 @@ export const LANDMARKS = [
     icon: "🌿",
     shortName: "Vườn Chim 19/5",
     name: "Công viên Văn hóa & Vườn Chim Cà Mau",
-    tag: "LÁ PHỔI XANH ĐÔ THỊ",
+    tag: "LÁ PHỔI XANH · P. AN XUYÊN",
     lat: 9.1869,
     lng: 105.1462,
     zoom: 16,
     closeZoom: 18,
-    desc: "Mảng rừng sinh thái tự nhiên hiếm có nằm ngay giữa lòng TP. Cà Mau (Phường 1), nơi trú ngụ của hàng nghìn cá thể cò, vạc, diệc."
+    desc: "Mảng rừng sinh thái tự nhiên hiếm có nằm ngay trung tâm Phường An Xuyên (khu vực Phường 1 cũ), nơi trú ngụ của hàng nghìn cá thể cò, vạc, diệc."
   },
   {
     id: "monivongsa",
@@ -185,25 +186,25 @@ export const LANDMARKS = [
     icon: "🛕",
     shortName: "Chùa Monivongsa",
     name: "Chùa Monivongsa Bopharam",
-    tag: "KIẾN TRÚC KHMER",
+    tag: "KIẾN TRÚC KHMER · P. AN XUYÊN",
     lat: 9.1830,
     lng: 105.1484,
     zoom: 17,
     closeZoom: 19,
-    desc: "Ngôi chùa Khmer nổi tiếng nhất TP. Cà Mau với kiến trúc mái tháp vàng rực rỡ nổi bật giữa khu dân cư Phường 1."
+    desc: "Ngôi chùa Khmer nổi tiếng tại Phường An Xuyên (Phường 1 cũ) với kiến trúc mái tháp vàng rực rỡ nổi bật giữa khu dân cư nội ô."
   },
   {
     id: "chua-ba",
     category: "culture",
     icon: "🏮",
     shortName: "Chùa Bà Thiên Hậu",
-    name: "Chùa Bà Thiên Hậu (Phường 2)",
+    name: "Chùa Bà Thiên Hậu (P. An Xuyên)",
     tag: "DI TÍCH VĂN HÓA",
     lat: 9.1753,
     lng: 105.1506,
     zoom: 18,
     closeZoom: 19,
-    desc: "Ngôi chùa cổ kính hơn 130 năm tuổi tọa lạc gần trung tâm Phường 2, mang đậm dấu ấn văn hóa cộng đồng người Hoa tại Cà Mau."
+    desc: "Ngôi chùa cổ kính hơn 130 năm tuổi tại 68 Lê Lợi, Phường An Xuyên (Phường 2 cũ), mang đậm dấu ấn văn hóa cộng đồng người Hoa tại Cà Mau."
   },
   {
     id: "hospital",
@@ -212,11 +213,11 @@ export const LANDMARKS = [
     shortName: "BV Đa khoa CM",
     name: "Bệnh viện Đa khoa Tỉnh Cà Mau",
     tag: "Y TẾ TUYẾN TỈNH",
-    lat: 9.1852,
-    lng: 105.1665,
+    lat: 9.1711,
+    lng: 105.1608,
     zoom: 16,
     closeZoom: 18,
-    desc: "Khu tổ hợp y tế quy mô lớn nằm ở khu vực phía Đông Bắc trung tâm thành phố với hệ thống tòa nhà đồng bộ dễ quan sát từ trên cao."
+    desc: "Tổ hợp bệnh viện đa khoa tuyến tỉnh tại đường Hải Thượng Lãn Ông (khu vực Phường Hòa Thành / P.6 cũ) với hệ thống tòa nhà quy mô lớn dễ quan sát từ vệ tinh."
   },
   {
     id: "khi-dien-dam",
@@ -229,7 +230,7 @@ export const LANDMARKS = [
     lng: 105.0558,
     zoom: 15,
     closeZoom: 17,
-    desc: "Tổ hợp năng lượng và phân đạm quy mô quốc gia phía Tây Bắc TP. Cà Mau, có kiến trúc nhà máy cực kỳ ấn tượng nhìn từ quỹ đạo."
+    desc: "Tổ hợp năng lượng và phân đạm quy mô quốc gia tại xã Khánh An (phía Tây Bắc trung tâm Cà Mau), có kiến trúc nhà máy cực kỳ ấn tượng nhìn từ quỹ đạo."
   },
   {
     id: "u-minh-ha",
@@ -242,20 +243,59 @@ export const LANDMARKS = [
     lng: 104.9502,
     zoom: 12,
     closeZoom: 14,
-    desc: "Bạt ngàn rừng tràm trên đất than bùn cùng hệ thống kênh dẫn thẳng tắp — hãy bật quang phổ 'Phủ xanh (NDVI)' để ngắm rõ nhất."
+    desc: "Bạt ngàn rừng tràm trên đất than bùn cùng hệ thống kênh dẫn thẳng tắp — bật quang phổ 'Phủ xanh (NDVI)' để quan sát độ che phủ thảm thực vật."
   },
   {
     id: "dat-mui",
     category: "river",
     icon: "🧭",
-    shortName: "Mũi Cà Mau",
+    shortName: "Xã Đất Mũi",
     name: "Đất Mũi – Cực Nam Tổ Quốc",
-    tag: "MỞ RỘNG TOÀN TỈNH",
+    tag: "XÃ RỘNG NHẤT TỈNH (>271 KM²)",
     lat: 8.6003,
     lng: 104.7165,
     zoom: 12,
     closeZoom: 15,
-    desc: "Mũi đất phù sa lấn biển ở cực Nam Việt Nam, nơi duy nhất trên đất liền ngắm được mặt trời mọc ở biển Đông và lặn ở biển Tây."
+    desc: "Xã Đất Mũi (đơn vị hành chính rộng nhất Tỉnh Cà Mau mới sau sáp nhập) — mũi đất phù sa lấn biển cực Nam Tổ quốc ngắm mặt trời mọc biển Đông, lặn biển Tây."
+  },
+  {
+    id: "bac-lieu-sq",
+    category: "urban",
+    icon: "🎸",
+    shortName: "P. Bạc Liêu",
+    name: "Quảng trường Hùng Vương & Đờn Kìm (P. Bạc Liêu)",
+    tag: "ĐÔ THỊ PHÍA ĐÔNG TỈNH CÀ MAU",
+    lat: 9.2940,
+    lng: 105.7249,
+    zoom: 16,
+    closeZoom: 18,
+    desc: "Trung tâm Phường Bạc Liêu — phường đông dân nhất Tỉnh Cà Mau mới sau sáp nhập 01/07/2025, nổi bật với Nhà hát Cao Văn Lầu hình ba chiếc nón lá và biểu tượng Đờn Kìm."
+  },
+  {
+    id: "cong-tu-bl",
+    category: "culture",
+    icon: "🏛️",
+    shortName: "Nhà Công tử BL",
+    name: "Nhà Công tử Bạc Liêu (P. Bạc Liêu)",
+    tag: "DI SẢN KIẾN TRÚC · TỈNH CÀ MAU",
+    lat: 9.2841,
+    lng: 105.7234,
+    zoom: 17,
+    closeZoom: 19,
+    desc: "Di tích kiến trúc Pháp cổ hơn 100 năm tuổi trên đường Điện Biên Phủ, Phường Bạc Liêu, Tỉnh Cà Mau."
+  },
+  {
+    id: "dien-gio-bl",
+    category: "eco",
+    icon: "🌬️",
+    shortName: "Điện gió Hiệp Thành",
+    name: "Cánh đồng Điện gió Bạc Liêu (P. Hiệp Thành)",
+    tag: "NĂNG LƯỢNG SẠCH VEN BIỂN",
+    lat: 9.2367,
+    lng: 105.8223,
+    zoom: 14,
+    closeZoom: 17,
+    desc: "Nhà máy điện gió ven biển đầu tiên của Việt Nam tại vùng biển Phường Hiệp Thành, Tỉnh Cà Mau với hàng chục trụ tuabin khổng lồ vươn ra thềm lục địa nhìn rõ từ vệ tinh."
   }
 ];
 
@@ -275,7 +315,7 @@ export const CAMAU_CORRIDORS = [
     ]
   },
   {
-    name: "Kênh Quản Lộ – Phụng Hiệp",
+    name: "Tuyến Quản Lộ – Phụng Hiệp",
     color: "#22d3ee",
     weight: 3.5,
     dashArray: "6 5",
@@ -287,11 +327,14 @@ export const CAMAU_CORRIDORS = [
     ]
   },
   {
-    name: "Quốc lộ 1A (Xuyên tâm)",
+    name: "Quốc lộ 1A (Cà Mau ↔ Giá Rai ↔ Bạc Liêu)",
     color: "#fb923c",
     weight: 3.5,
     dashArray: null,
     coords: [
+      [9.2935, 105.7240],
+      [9.2830, 105.5400],
+      [9.2420, 105.4500],
       [9.2060, 105.2180],
       [9.1860, 105.1820],
       [9.1785, 105.1600],
