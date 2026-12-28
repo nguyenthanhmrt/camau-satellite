@@ -225,7 +225,9 @@ const state = {
   selectedUnitNo: null,
   svActive: false,
   svSplit: true,
-  svTarget: null
+  svTarget: null,
+  gpsWatchId: null,
+  gpsLiveTracking: false
 };
 
 const el = {
@@ -271,9 +273,11 @@ const el = {
   btnActNavTo: document.getElementById("btnActNavTo"),
   btnActStreetView: document.getElementById("btnActStreetView"),
   btnStreetView: document.getElementById("btnStreetView"),
+  btnQuickGps: document.getElementById("btnQuickGps"),
   streetViewPanel: document.getElementById("streetViewPanel"),
   svPlaceTitle: document.getElementById("svPlaceTitle"),
   svPlaceCoord: document.getElementById("svPlaceCoord"),
+  btnSvMyLocation: document.getElementById("btnSvMyLocation"),
   btnSvSplitToggle: document.getElementById("btnSvSplitToggle"),
   btnSvNavTo: document.getElementById("btnSvNavTo"),
   btnSvOpenGmap: document.getElementById("btnSvOpenGmap"),
@@ -281,6 +285,10 @@ const el = {
   svSplitHint: document.getElementById("svSplitHint"),
   svLoadingMask: document.getElementById("svLoadingMask"),
   streetViewFrame: document.getElementById("streetViewFrame"),
+  gpsPermBanner: document.getElementById("gpsPermBanner"),
+  gpsPermMsg: document.getElementById("gpsPermMsg"),
+  btnCloseGpsPerm: document.getElementById("btnCloseGpsPerm"),
+  btnRetryGps: document.getElementById("btnRetryGps"),
   zoneDrawBanner: document.getElementById("zoneDrawBanner"),
   zoneDrawCount: document.getElementById("zoneDrawCount"),
   btnCancelZoneDraw: document.getElementById("btnCancelZoneDraw"),
@@ -2401,6 +2409,7 @@ function toggle3D(force, silent = false) {
         globe3D.setUnits64Layer(buildBoldUnits64GeoJson(), true);
         if (state.selectedUnitNo) globe3D.setSelectedUnitNo(state.selectedUnitNo);
       }
+      if (state.userGpsPos) globe3D.setUserGpsMarker(state.userGpsPos.lat, state.userGpsPos.lng);
       el.controls3D.classList.remove("hidden");
       if (!silent) showToast("3D Lai: Ảnh Vệ tinh + Khối nhà 3D · Kéo ☀️ đổi ánh sáng Ngày/Đêm");
     } else { state.cssTiltFallback = true; el.map.classList.add("css-tilt-3d"); if (!silent) showToast("Chế độ 3D Nghiêng"); }
@@ -3247,23 +3256,138 @@ function focusPlace(place, openCard = true) {
   if (openCard) openDetailCard(place);
 }
 
-function locateUserGPS() {
-  if (!navigator.geolocation) { showToast("Trình duyệt không hỗ trợ định vị GPS"); return; }
-  el.btnGPS.classList.add("active"); showToast("Đang dò tín hiệu GPS…");
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      el.btnGPS.classList.remove("active");
-      const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-      state.userGpsPos = { lat, lng, at: Date.now() };
-      gpsLayer.clearLayers();
-      L.circle([lat, lng], { radius: Math.min(accuracy || 50, 500), color: "#38bdf8", weight: 1.5, fillColor: "#38bdf8", fillOpacity: 0.16 }).addTo(gpsLayer);
-      L.marker([lat, lng], { icon: L.divIcon({ className: "", html: '<div class="gps-dot"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(gpsLayer);
-      if (state.is3D && !state.cssTiltFallback) globe3D.flyTo(lat, lng, 17); else map.flyTo([lat, lng], 17, { duration: 1.2 });
-      showToast(`Vị trí của bạn · Cách trung tâm Cà Mau ${formatDistance(haversineMeters(lat, lng, CAMAU_OVERVIEW.center[0], CAMAU_OVERVIEW.center[1]))}`, 3200);
-    },
-    () => { el.btnGPS.classList.remove("active"); showToast("Không lấy được GPS"); },
-    { enableHighAccuracy: true, timeout: 8000 }
-  );
+function renderUserGpsOnMaps(lat, lng, accuracy = 35) {
+  state.userGpsPos = { lat, lng, accuracy: Math.round(accuracy || 35), at: Date.now() };
+  gpsLayer.clearLayers();
+  L.circle([lat, lng], {
+    radius: Math.min(Math.max(accuracy || 35, 18), 450),
+    color: "#38bdf8",
+    weight: 1.8,
+    fillColor: "#38bdf8",
+    fillOpacity: 0.18,
+    interactive: false
+  }).addTo(gpsLayer);
+  L.marker([lat, lng], {
+    icon: L.divIcon({
+      className: "",
+      html: '<div class="gps-dot gps-dot-live" title="Vị trí hiện tại của bạn"></div>',
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    })
+  })
+    .bindTooltip(`📍 Vị trí của bạn (±${Math.round(accuracy || 35)} m)`, { direction: "top", offset: [0, -10], className: "corridor-label" })
+    .addTo(gpsLayer);
+
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.setUserGpsMarker(lat, lng);
+  }
+}
+
+function getCurrentPositionResilient(highAccTimeout = 6500, lowAccTimeout = 8000) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject({ code: -1, message: "Trình duyệt không hỗ trợ định vị GPS" });
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve(pos),
+      (err) => {
+        // Nếu người dùng từ chối quyền (code === 1) thì trả lỗi ngay để hướng dẫn bật quyền
+        if (err && err.code === 1) { reject(err); return; }
+        // Nếu hết giờ / không khóa được vệ tinh trong nhà -> tự chuyển sang định vị Wi-Fi / 4G nhanh
+        navigator.geolocation.getCurrentPosition(
+          (pos2) => resolve(pos2),
+          (err2) => reject(err2 || err),
+          { enableHighAccuracy: false, timeout: lowAccTimeout, maximumAge: 180000 }
+        );
+      },
+      { enableHighAccuracy: true, timeout: highAccTimeout, maximumAge: 30000 }
+    );
+  });
+}
+
+function startPassiveGpsWatch() {
+  if (!navigator.geolocation || state.gpsWatchId !== null) return;
+  state.gpsLiveTracking = true;
+  el.btnGPS?.classList.add("gps-locked");
+  el.btnQuickGps?.classList.add("active");
+  try {
+    state.gpsWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        renderUserGpsOnMaps(lat, lng, accuracy);
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 15000 }
+    );
+  } catch {}
+}
+
+function showGpsErrorHelp(err) {
+  let msg = "Không lấy được vị trí hiện tại — hãy bật Dịch vụ Vị trí (GPS) trên máy rồi thử lại.";
+  if (!window.isSecureContext) {
+    msg = "Trình duyệt yêu cầu kết nối HTTPS để lấy GPS — chạm nút bên dưới để mở bản Web HTTPS.";
+  } else if (err?.code === 1) {
+    msg = "Quyền truy cập Vị trí đang bị chặn — hãy chọn 'Cho phép' vị trí cho trang trong cài đặt trình duyệt hoặc mở bản Web HTTPS.";
+  } else if (err?.code === 2) {
+    msg = "Không bắt được tín hiệu GPS/Wi-Fi — hãy bật Vị trí (Location) trong thanh trạng thái điện thoại rồi thử lại.";
+  } else if (err?.code === 3) {
+    msg = "Tín hiệu GPS yếu (đang trong nhà) — hãy bấm 'Thử lại định vị' hoặc ra gần cửa sổ.";
+  }
+  if (el.gpsPermMsg) el.gpsPermMsg.textContent = msg;
+  el.gpsPermBanner?.classList.remove("hidden");
+  showToast(msg, 4200);
+}
+
+async function locateUserGPS(opts = {}) {
+  const silent = Boolean(opts.silent);
+  const fly = opts.fly !== false;
+  if (!navigator.geolocation) {
+    if (!silent) showGpsErrorHelp({ code: -1 });
+    return null;
+  }
+  el.gpsPermBanner?.classList.add("hidden");
+  el.btnGPS?.classList.add("active");
+  if (!silent) showToast("📍 Đang xin quyền & dò vị trí hiện tại…", 2600);
+
+  try {
+    const pos = await getCurrentPositionResilient(6500, 8000);
+    el.btnGPS?.classList.remove("active");
+    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+    renderUserGpsOnMaps(lat, lng, accuracy);
+    startPassiveGpsWatch();
+
+    const unit = findMergedUnitAt(lat, lng);
+    if (fly) {
+      if (state.is3D && !state.cssTiltFallback) globe3D.flyTo(lat, lng, 17);
+      else map.flyTo([lat, lng], 17, { duration: 1.1 });
+    }
+    if (!silent) {
+      const distCenter = formatDistance(haversineMeters(lat, lng, CAMAU_OVERVIEW.center[0], CAMAU_OVERVIEW.center[1]));
+      const whereTxt = unit ? `Bạn đang ở ${unit.name}` : `Cách trung tâm Cà Mau ${distCenter}`;
+      showToast(`📍 ${whereTxt} (±${Math.round(accuracy || 30)} m)`, 3600);
+      if (state.svActive) {
+        openStreetViewAt(lat, lng, unit ? `Vị trí tôi · ${unit.name}` : "Vị trí hiện tại của tôi");
+      } else {
+        exploreAreaAt(lat, lng, { unit, focusLabel: unit ? `Vị trí tôi · ${unit.name}` : "Vị trí hiện tại của tôi" });
+      }
+    }
+    return { lat, lng, accuracy, unit };
+  } catch (err) {
+    el.btnGPS?.classList.remove("active");
+    if (!silent) showGpsErrorHelp(err);
+    return null;
+  }
+}
+
+async function autoBootstrapGrantedGps() {
+  if (!navigator.geolocation || !navigator.permissions?.query) return;
+  try {
+    const status = await navigator.permissions.query({ name: "geolocation" });
+    if (status.state === "granted") {
+      locateUserGPS({ silent: true, fly: false });
+    }
+  } catch {}
 }
 
 function renderTelemetry(lat, lng, zoom) {
@@ -3715,21 +3839,25 @@ async function navigateDirectlyTo(place) {
   await calculateNavigationRoutes();
 }
 
-function tryFastGpsOrigin(timeoutMs = 2400) {
+function tryFastGpsOrigin(timeoutMs = 5500) {
+  if (state.userGpsPos && Date.now() - state.userGpsPos.at < 180000) {
+    return Promise.resolve({ lat: state.userGpsPos.lat, lng: state.userGpsPos.lng, name: "Vị trí GPS của tôi" });
+  }
   return new Promise((resolve) => {
     if (!navigator.geolocation) { resolve(null); return; }
     let settled = false;
     const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, timeoutMs);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+    getCurrentPositionResilient(Math.min(3500, timeoutMs - 400), Math.max(2500, timeoutMs - 400))
+      .then((pos) => {
         if (settled) return;
         settled = true; clearTimeout(timer);
-        state.userGpsPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, at: Date.now() };
+        renderUserGpsOnMaps(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+        startPassiveGpsWatch();
         resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, name: "Vị trí GPS của tôi" });
-      },
-      () => { if (!settled) { settled = true; clearTimeout(timer); resolve(null); } },
-      { enableHighAccuracy: false, timeout: Math.max(1200, timeoutMs - 200), maximumAge: 60000 }
-    );
+      })
+      .catch(() => {
+        if (!settled) { settled = true; clearTimeout(timer); resolve(null); }
+      });
   });
 }
 
@@ -4492,7 +4620,14 @@ function bindEvents() {
 
   el.btnZoomIn.addEventListener("click", () => (state.is3D && !state.cssTiltFallback ? globe3D.zoomIn() : map.zoomIn()));
   el.btnZoomOut.addEventListener("click", () => (state.is3D && !state.cssTiltFallback ? globe3D.zoomOut() : map.zoomOut()));
-  el.btnGPS.addEventListener("click", locateUserGPS);
+  el.btnGPS.addEventListener("click", () => locateUserGPS());
+  el.btnQuickGps?.addEventListener("click", () => locateUserGPS());
+  el.btnRetryGps?.addEventListener("click", () => locateUserGPS());
+  el.btnCloseGpsPerm?.addEventListener("click", () => el.gpsPermBanner?.classList.add("hidden"));
+  el.btnSvMyLocation?.addEventListener("click", async () => {
+    const pos = await locateUserGPS({ fly: false });
+    if (pos) openStreetViewAt(pos.lat, pos.lng, pos.unit ? `Vị trí tôi · ${pos.unit.name}` : "Vị trí hiện tại của tôi");
+  });
   el.btnOverview.addEventListener("click", () => { if (state.tourActive) stopTour(false); focusPlace(LANDMARKS[0], false); el.detailCard.classList.add("hidden"); showToast("Trung tâm Tỉnh Cà Mau"); });
   el.btnTour.addEventListener("click", () => (state.tourActive ? stopTour(true) : startTour()));
 
@@ -4582,3 +4717,4 @@ function bindEvents() {
 
 initMap();
 bindEvents();
+autoBootstrapGrantedGps();

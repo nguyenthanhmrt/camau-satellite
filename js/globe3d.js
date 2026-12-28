@@ -399,6 +399,20 @@ export class Satellite3DController {
     });
   }
 
+  setUserGpsMarker(lat, lng) {
+    if (this.userGpsMarker) {
+      this.userGpsMarker.remove();
+      this.userGpsMarker = null;
+    }
+    if (!this.map || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const node = document.createElement("div");
+    node.className = "gps-dot gps-dot-3d";
+    node.title = "Vị trí hiện tại của bạn";
+    this.userGpsMarker = new window.maplibregl.Marker({ element: node, anchor: "center" })
+      .setLngLat([lng, lat])
+      .addTo(this.map);
+  }
+
   syncCustomerMarkers(customers, getLabelFn, onSelect) {
     this.crmMarkers.forEach((m) => m.remove());
     this.crmMarkers = [];

@@ -155,6 +155,7 @@
       </div>
 
       <div class="quick-tools-row" id="quickToolsRow">
+        <button id="btnQuickGps" class="tool-chip gps-chip" type="button" title="Lấy vị trí hiện tại của bạn (GPS trực tiếp)">📍 Vị trí tôi</button>
         <button id="btnNav" class="tool-chip nav-chip" type="button">🧭 Chỉ đường</button>
         <button id="btnPoi" class="tool-chip" type="button">🏪 21 Hạng mục<span id="poiCountBadge"></span></button>
         <button id="btnCivic" class="tool-chip civic-chip" type="button">🏛 Cơ quan<span id="civicCountBadge"></span></button>
@@ -870,6 +871,7 @@
           <span id="svPlaceCoord" class="sv-coord-sub">9.1788°N, 105.1578°E</span>
         </div>
         <div class="sv-actions">
+          <button id="btnSvMyLocation" type="button" class="mini-btn" title="Xem Phố 360° tại vị trí hiện tại của tôi">📍</button>
           <button id="btnSvSplitToggle" type="button" class="mini-btn accent" title="Đổi giữa Chia đôi bản đồ và Toàn màn hình">⛶ Toàn màn</button>
           <button id="btnSvNavTo" type="button" class="mini-btn ok-btn" title="Chỉ đường tới góc phố này">🧭</button>
           <a id="btnSvOpenGmap" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="Mở trực tiếp trên Google Maps">↗ GMap</a>
@@ -889,6 +891,19 @@
           allowfullscreen
           referrerpolicy="no-referrer-when-downgrade"
         ></iframe>
+      </div>
+    </section>
+
+    <!-- Thanh hướng dẫn cấp quyền Vị trí hiện tại khi bị chặn/chưa bật GPS -->
+    <section id="gpsPermBanner" class="floating-strip gps-perm-banner hidden" role="status" aria-live="polite">
+      <div class="strip-top">
+        <span class="badge-live">📍 QUYỀN VỊ TRÍ</span>
+        <strong id="gpsPermMsg">Hãy cho phép quyền Vị trí (GPS) để xác định nơi bạn đang đứng.</strong>
+        <button id="btnCloseGpsPerm" type="button" class="ghost-icon sm" aria-label="Đóng">✕</button>
+      </div>
+      <div class="strip-actions">
+        <button id="btnRetryGps" type="button" class="mini-btn ok-btn">🔄 Thử lại định vị</button>
+        <a id="btnOpenHttpsGps" class="mini-btn accent" href="https://nguyenthanhmrt.github.io/camau-satellite/" target="_blank" rel="noopener noreferrer">🌐 Mở bản Web HTTPS</a>
       </div>
     </section>
 

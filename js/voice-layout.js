@@ -13,7 +13,7 @@ export const LAYOUT_PRESETS = [
     id: "smart",
     label: "✨ Thông minh",
     desc: "Cân bằng tìm kiếm, 21 hạng mục & chỉ đường",
-    visibleTools: ["btnNav", "btnPoi", "btnCivic", "btnWardBounds", "btnCrm", "btnRadar", "btnSwipe", "btnCorridors", "btnPinCenter", "btnShare", "btnCustomize"],
+    visibleTools: ["btnQuickGps", "btnNav", "btnPoi", "btnCivic", "btnWardBounds", "btnCrm", "btnRadar", "btnSwipe", "btnCorridors", "btnPinCenter", "btnShare", "btnCustomize"],
     showBottomDock: true,
     showTelemetry: true,
     largeControls: false
@@ -22,7 +22,7 @@ export const LAYOUT_PRESETS = [
     id: "driving",
     label: "🚗 Lái xe / Đi đường",
     desc: "Nút to dễ bấm, gọn mắt khi di chuyển",
-    visibleTools: ["btnNav", "btnPoi", "btnCivic", "btnRadar", "btnCustomize"],
+    visibleTools: ["btnQuickGps", "btnNav", "btnPoi", "btnCivic", "btnRadar", "btnCustomize"],
     showBottomDock: false,
     showTelemetry: false,
     largeControls: true
@@ -31,7 +31,7 @@ export const LAYOUT_PRESETS = [
     id: "sales",
     label: "💼 Thị trường CRM",
     desc: "Ưu tiên Khách hàng, 64 Xã/Phường & Hạng mục",
-    visibleTools: ["btnCrm", "btnPoi", "btnWardBounds", "btnNav", "btnCivic", "btnPinCenter", "btnSwipe", "btnCustomize"],
+    visibleTools: ["btnQuickGps", "btnCrm", "btnPoi", "btnWardBounds", "btnNav", "btnCivic", "btnPinCenter", "btnSwipe", "btnCustomize"],
     showBottomDock: true,
     showTelemetry: true,
     largeControls: false
@@ -39,6 +39,7 @@ export const LAYOUT_PRESETS = [
 ];
 
 export const QUICK_TOOL_DEFS = [
+  { id: "btnQuickGps", label: "📍 Vị trí tôi" },
   { id: "btnNav", label: "🧭 Chỉ đường" },
   { id: "btnPoi", label: "🏪 21 Hạng mục" },
   { id: "btnCivic", label: "🏛 Cơ quan" },
@@ -66,12 +67,17 @@ export function loadLayoutPrefs() {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return { ...DEFAULT_LAYOUT_PREFS, visibleTools: [...DEFAULT_LAYOUT_PREFS.visibleTools] };
     const parsed = JSON.parse(raw);
+    let visibleTools = Array.isArray(parsed.visibleTools) && parsed.visibleTools.length
+      ? [...parsed.visibleTools]
+      : [...DEFAULT_LAYOUT_PREFS.visibleTools];
+    if (!parsed.v133GpsReady && !visibleTools.includes("btnQuickGps")) {
+      visibleTools.unshift("btnQuickGps");
+    }
     return {
       ...DEFAULT_LAYOUT_PREFS,
       ...parsed,
-      visibleTools: Array.isArray(parsed.visibleTools) && parsed.visibleTools.length
-        ? parsed.visibleTools
-        : [...DEFAULT_LAYOUT_PREFS.visibleTools]
+      v133GpsReady: true,
+      visibleTools
     };
   } catch {
     return { ...DEFAULT_LAYOUT_PREFS, visibleTools: [...DEFAULT_LAYOUT_PREFS.visibleTools] };

@@ -1565,6 +1565,55 @@ html, body {
   .sv-actions .mini-btn { padding: 0 7px; font-size: 10.5px; }
 }
 
+/* =========================================================
+   ĐỊNH VỊ VỊ TRÍ HIỆN TẠI GPS TRỰC TIẾP (v13.3)
+   ========================================================= */
+.tool-chip.gps-chip {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.16);
+  color: #bae6fd;
+}
+.tool-chip.gps-chip.active {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  border-color: #7dd3fc;
+  color: #031525;
+}
+.ctrl-btn.gps-locked {
+  border-color: #38bdf8;
+  color: #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+.gps-dot-live {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #0ea5e9;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.32), 0 2px 8px rgba(0, 0, 0, 0.5);
+  animation: areaRingPulse 2s ease-out infinite;
+}
+.gps-dot-3d {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #0ea5e9;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.35);
+}
+.gps-perm-banner {
+  top: calc(var(--safe-top) + 98px);
+  z-index: 44;
+  border-color: rgba(56, 189, 248, 0.5);
+}
+.app-shell.theme-light .tool-chip.gps-chip {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.38);
+  color: #0369a1;
+}
+.app-shell.theme-light .tool-chip.gps-chip.active {
+  color: #ffffff;
+}
+
 /* Thiết bị dùng chuột (Desktop / Tablet bàn phím): Hover mượt & Scrollbar mảnh */
 @media (hover: hover) {
   .tool-chip:hover,
