@@ -147,6 +147,12 @@ export class Satellite3DController {
         if (this.orbiting) this.stopOrbit();
         if (this.callbacks.onUserInteract) this.callbacks.onUserInteract();
       });
+      this.map.on("click", (e) => {
+        if (e.originalEvent?.target?.closest?.(".maplibregl-marker")) return;
+        if (this.callbacks.onMapClick && e.lngLat) {
+          this.callbacks.onMapClick({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+        }
+      });
       return true;
     } catch {
       this.webglSupported = false;

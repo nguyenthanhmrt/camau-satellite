@@ -102,6 +102,11 @@ import {
   parseVoiceCommandVi,
   saveLayoutPrefs
 } from "./voice-layout.js";
+import {
+  fetchAreaHighlightsOnline,
+  getAreaHighlightsOffline,
+  mergeAreaHighlights
+} from "./area-highlights.js";
 
 const STORAGE_KEYS = {
   basemap: "camau_sat_basemap_v4",
@@ -201,7 +206,16 @@ const state = {
   layoutPrefs: loadLayoutPrefs(),
   userGpsPos: null,
   civicOsmExtras: [],
-  recentPlaces: loadJsonArray(STORAGE_KEYS.recentPlaces)
+  recentPlaces: loadJsonArray(STORAGE_KEYS.recentPlaces),
+  areaExploreActive: false,
+  areaExploreCenter: null,
+  areaExploreName: "",
+  areaExploreUnit: null,
+  areaExploreFilter: "all",
+  areaExploreItems: [],
+  areaExplorePinned: false,
+  areaExploreLoadingOsm: false,
+  areaExploreReqId: 0
 };
 
 const el = {
@@ -537,6 +551,13 @@ const el = {
   shapeNameInput: document.getElementById("shapeNameInput"),
   btnCancelShape: document.getElementById("btnCancelShape"),
   btnConfirmSaveShape: document.getElementById("btnConfirmSaveShape"),
+  bottomDock: document.getElementById("bottomDock"),
+  areaHighlightsBar: document.getElementById("areaHighlightsBar"),
+  areaHighlightsTitle: document.getElementById("areaHighlightsTitle"),
+  areaHighlightsMeta: document.getElementById("areaHighlightsMeta"),
+  areaHighlightsList: document.getElementById("areaHighlightsList"),
+  btnAreaHighlightsPin: document.getElementById("btnAreaHighlightsPin"),
+  btnCloseAreaHighlights: document.getElementById("btnCloseAreaHighlights"),
   toast: document.getElementById("toast")
 };
 
@@ -561,6 +582,7 @@ let measureLayer;
 let savedShapeLayer;
 let radiusLayer;
 let gpsLayer;
+let areaHighlightLayer;
 let toastTimer = null;
 let telemetryRaf = null;
 let navOnlineTimer = null;
@@ -637,7 +659,11 @@ const globe3D = new Satellite3DController("map3d", {
     el.btnOrbit.classList.toggle("active", running);
     el.btnOrbit.textContent = running ? "Dừng" : "Orbit";
   },
-  onUserInteract: () => { if (state.routeFlyActive) stopRouteFly3D(true); }
+  onUserInteract: () => { if (state.routeFlyActive) stopRouteFly3D(true); },
+  onMapClick: ({ lat, lng }) => {
+    if (state.measureActive || state.pickingForCrm || state.drawingZone || state.navLiveActive) return;
+    exploreAreaAt(lat, lng);
+  }
 });
 
 function loadJsonArray(key) {
@@ -755,6 +781,7 @@ function initMap() {
   measureLayer = L.layerGroup().addTo(map);
   radiusLayer = L.layerGroup().addTo(map);
   gpsLayer = L.layerGroup().addTo(map);
+  areaHighlightLayer = L.layerGroup().addTo(map);
   heatmapLayer = createCustomerHeatmapLayer();
 
   buildWardBounds();
@@ -2171,9 +2198,14 @@ async function handleMapClick(ev) {
     return;
   }
   if (!el.mapActionSheet.classList.contains("hidden")) { closeMapActionSheet(); return; }
-  if (!state.measureActive) return;
-  if (state.measureMode === "radius") drawRadiusAt(ev.latlng);
-  else { state.measurePoints.push(ev.latlng); redrawMeasure(); }
+  if (state.measureActive) {
+    if (state.measureMode === "radius") drawRadiusAt(ev.latlng);
+    else { state.measurePoints.push(ev.latlng); redrawMeasure(); }
+    return;
+  }
+  if (!state.navLiveActive) {
+    exploreAreaAt(ev.latlng.lat, ev.latlng.lng);
+  }
 }
 
 function computeGeodesicArea(pts) {
@@ -2574,9 +2606,11 @@ function buildWardBounds() {
       sticky: true,
       className: "corridor-label"
     });
-    poly.on("click", () => {
+    poly.on("click", (ev) => {
+      L.DomEvent.stopPropagation(ev);
       if (state.measureActive || state.pickingForCrm || state.drawingZone) return;
       focusPlace(unit64ToPlace(u), true);
+      exploreAreaAt(ev.latlng?.lat ?? u.lat, ev.latlng?.lng ?? u.lng, { unit: u, focusLabel: u.name });
     });
 
     if (isWard) {
@@ -2588,7 +2622,11 @@ function buildWardBounds() {
         fillOpacity: 1
       })
         .bindTooltip(u.name, { permanent: true, direction: "top", offset: [0, -5], className: "corridor-label" })
-        .on("click", () => focusPlace(unit64ToPlace(u), true))
+        .on("click", (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          focusPlace(unit64ToPlace(u), true);
+          exploreAreaAt(u.lat, u.lng, { unit: u, focusLabel: u.name });
+        })
         .addTo(wardBoundsLayer);
     }
   });
@@ -2639,6 +2677,7 @@ function renderUnits64List() {
       closePanels();
       if (!state.showWardBounds) toggleWardBounds(true);
       focusPlace(unit64ToPlace(u), true);
+      exploreAreaAt(u.lat, u.lng, { unit: u, focusLabel: u.name });
     });
     row.querySelector('[data-uact="nav"]').addEventListener("click", () => {
       closePanels();
@@ -2787,6 +2826,178 @@ function openDetailCard(place) {
     }
   }
   el.detailCard.classList.remove("hidden");
+}
+
+function getNearestMergedUnit(lat, lng) {
+  let best = null;
+  let bestD = Infinity;
+  for (const u of MERGED_UNITS_64) {
+    const d = haversineMeters(lat, lng, u.lat, u.lng);
+    if (d < bestD) { bestD = d; best = u; }
+  }
+  return best;
+}
+
+function getFilteredAreaHighlights() {
+  if (state.areaExploreFilter === "all") return state.areaExploreItems;
+  return state.areaExploreItems.filter((item) => item.kind === state.areaExploreFilter);
+}
+
+function renderAreaHighlightsOnMap() {
+  if (!areaHighlightLayer) return;
+  areaHighlightLayer.clearLayers();
+  if (!state.areaExploreActive || !state.areaExploreCenter) return;
+
+  const { lat, lng } = state.areaExploreCenter;
+  // Vòng sóng mềm đánh dấu khu vực đang khám phá
+  L.marker([lat, lng], {
+    interactive: false,
+    icon: L.divIcon({
+      className: "",
+      html: '<div class="area-pulse-dot"></div>',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    })
+  }).addTo(areaHighlightLayer);
+
+  if (!state.areaExplorePinned) return;
+
+  const list = getFilteredAreaHighlights().slice(0, 16);
+  list.forEach((item) => {
+    const isTourism = item.kind === "tourism";
+    const mk = L.marker([item.lat, item.lng], {
+      icon: L.divIcon({
+        className: "",
+        html: `<div class="area-hl-map-pin ${isTourism ? "is-tourism" : "is-project"}"><span>${item.icon}</span></div>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      })
+    });
+    mk.bindTooltip(`<strong>${item.name}</strong><br/><small>${formatDistance(item.distM)} · ${isTourism ? "Du lịch" : "Công trình lớn"}</small>`, {
+      direction: "top",
+      offset: [0, -14],
+      className: "corridor-label"
+    });
+    mk.on("click", (ev) => {
+      L.DomEvent.stopPropagation(ev);
+      focusPlace(item, true);
+    });
+    mk.addTo(areaHighlightLayer);
+  });
+}
+
+function escHtml(str) {
+  return String(str || "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function renderAreaHighlightsBar() {
+  if (!el.areaHighlightsBar || !el.areaHighlightsList) return;
+  if (!state.areaExploreActive) {
+    el.areaHighlightsBar.classList.add("hidden");
+    el.bottomDock?.classList.remove("showing-area-hl");
+    el.app.classList.remove("area-explore-open");
+    return;
+  }
+
+  el.areaHighlightsBar.classList.remove("hidden");
+  el.bottomDock?.classList.add("showing-area-hl");
+  el.app.classList.add("area-explore-open");
+
+  const tourismCount = state.areaExploreItems.filter((x) => x.kind === "tourism").length;
+  const projectCount = state.areaExploreItems.filter((x) => x.kind === "project").length;
+  const filtered = getFilteredAreaHighlights();
+
+  el.areaHighlightsTitle.textContent = `📍 ${state.areaExploreName}`;
+  el.areaHighlightsMeta.textContent = state.areaExploreLoadingOsm
+    ? `${tourismCount} Du lịch · ${projectCount} Công trình · Đang quét thêm…`
+    : `${tourismCount} Du lịch · ${projectCount} Công trình gần đây (Gần → Xa)`;
+
+  if (el.btnAreaHighlightsPin) {
+    el.btnAreaHighlightsPin.classList.toggle("active", state.areaExplorePinned);
+    el.btnAreaHighlightsPin.textContent = state.areaExplorePinned ? "📌 Đang ghim" : "📌 Ghim";
+  }
+
+  document.querySelectorAll("[data-ahl-filter]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.ahlFilter === state.areaExploreFilter);
+  });
+
+  el.areaHighlightsList.innerHTML = "";
+  if (!filtered.length) {
+    el.areaHighlightsList.innerHTML = '<div class="area-hl-empty">Chưa có mục thuộc nhóm này ở gần đây — chọn "Tất cả" để xem đủ Du lịch & Công trình lớn.</div>';
+    renderAreaHighlightsOnMap();
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  filtered.forEach((item) => {
+    const isTourism = item.kind === "tourism";
+    const card = document.createElement("div");
+    card.className = `area-hl-card ${isTourism ? "is-tourism" : "is-project"}`;
+    card.setAttribute("role", "listitem");
+    card.innerHTML = `
+      <button type="button" class="area-hl-card-main">
+        <span class="area-hl-ico">${item.icon}</span>
+        <span class="area-hl-body">
+          <strong class="area-hl-name">${escHtml(item.shortName || item.name)}</strong>
+          <span class="area-hl-sub">
+            <span class="area-hl-badge ${isTourism ? "is-tourism" : "is-project"}">${isTourism ? "Du lịch" : "Công trình"}</span>
+            <span class="area-hl-dist">${formatDistance(item.distM)}</span>
+          </span>
+        </span>
+      </button>
+      <button type="button" class="area-hl-nav-btn" title="Chỉ đường ngay tới đây" aria-label="Chỉ đường">🧭</button>
+    `;
+    card.querySelector(".area-hl-card-main").addEventListener("click", () => {
+      focusPlace(item, true);
+    });
+    card.querySelector(".area-hl-nav-btn").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      navigateDirectlyTo(item);
+    });
+    frag.appendChild(card);
+  });
+  el.areaHighlightsList.appendChild(frag);
+  renderAreaHighlightsOnMap();
+}
+
+async function exploreAreaAt(lat, lng, opts = {}) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const reqId = ++state.areaExploreReqId;
+  const matchedUnit = opts.unit || findMergedUnitAt(lat, lng);
+  const nearestUnit = matchedUnit || getNearestMergedUnit(lat, lng);
+  const areaName = opts.focusLabel || (matchedUnit ? matchedUnit.name : nearestUnit ? `Vùng gần ${nearestUnit.name}` : "Khu vực Tỉnh Cà Mau");
+
+  state.areaExploreActive = true;
+  state.areaExploreCenter = { lat, lng };
+  state.areaExploreUnit = matchedUnit || nearestUnit;
+  state.areaExploreName = areaName;
+  state.areaExploreLoadingOsm = true;
+
+  // 1. Nạp tức thì danh sách chuẩn Offline (<1ms) xếp Gần -> Xa
+  const offlineItems = getAreaHighlightsOffline(lat, lng, { unit: matchedUnit });
+  state.areaExploreItems = offlineItems;
+  renderAreaHighlightsBar();
+
+  // 2. Quét bổ sung tự động điểm Du lịch & Công trình lớn từ OSM quanh khu vực vừa bấm
+  try {
+    const onlineItems = await fetchAreaHighlightsOnline(lat, lng, 12000);
+    if (reqId !== state.areaExploreReqId || !state.areaExploreActive) return;
+    state.areaExploreItems = mergeAreaHighlights(offlineItems, onlineItems, lat, lng, 24);
+  } catch {} finally {
+    if (reqId === state.areaExploreReqId) {
+      state.areaExploreLoadingOsm = false;
+      if (state.areaExploreActive) renderAreaHighlightsBar();
+    }
+  }
+}
+
+function closeAreaHighlights() {
+  state.areaExploreActive = false;
+  state.areaExplorePinned = false;
+  state.areaExploreLoadingOsm = false;
+  state.areaExploreReqId++;
+  renderAreaHighlightsBar();
+  renderAreaHighlightsOnMap();
 }
 
 function focusPlace(place, openCard = true) {
@@ -4068,10 +4279,23 @@ function bindEvents() {
   el.btnCloseDetail.addEventListener("click", () => el.detailCard.classList.add("hidden"));
   el.btnDetailNext.addEventListener("click", () => { const idx = LANDMARKS.findIndex((l) => l.id === state.activeLandmarkId); focusPlace(LANDMARKS[(idx + 1 + LANDMARKS.length) % LANDMARKS.length], true); });
 
+  document.querySelectorAll("[data-ahl-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.areaExploreFilter = btn.dataset.ahlFilter || "all";
+      renderAreaHighlightsBar();
+    });
+  });
+  el.btnAreaHighlightsPin?.addEventListener("click", () => {
+    state.areaExplorePinned = !state.areaExplorePinned;
+    renderAreaHighlightsBar();
+    showToast(state.areaExplorePinned ? `Đã ghim Du lịch & Công trình gần ${state.areaExploreName} lên bản đồ` : "Đã ẩn ghim khu vực");
+  });
+  el.btnCloseAreaHighlights?.addEventListener("click", closeAreaHighlights);
+
   window.addEventListener("keydown", (ev) => {
     if (["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
     if (ev.key === "Escape") {
-      closePanels(); closePinModal(); closeMapActionSheet(); stopPickOnMapForCrm(); stopZoneDrawing();
+      closePanels(); closePinModal(); closeMapActionSheet(); stopPickOnMapForCrm(); stopZoneDrawing(); closeAreaHighlights();
       el.shapeModal.classList.add("hidden"); el.checkinModal.classList.add("hidden");
       el.zoneModal.classList.add("hidden"); el.pinLockModal.classList.add("hidden"); el.photoViewerModal.classList.add("hidden");
       if (state.cleanView) toggleCleanView(false);

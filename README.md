@@ -1,8 +1,9 @@
-# Cà Mau Satellite Pro v12.6 — Bản Đồ Vệ Tinh 2D/3D, Giọng Nói & 64 Xã/Phường Cà Mau
+# Cà Mau Satellite Pro v13.0 — Bản Đồ Vệ Tinh 2D/3D, Du Lịch, Công Trình Lớn & 64 Xã/Phường Cà Mau
 
 Ứng dụng Web & PWA Bản đồ Vệ tinh 2D/3D **Tỉnh Cà Mau mới** (sau sáp nhập Cà Mau & Bạc Liêu từ 01/07/2025 theo NQ 202/2025/QH15 & NQ 1655/NQ-UBTVQH15: **7.942,39 km²**, **2.606.672 dân**, **64 đơn vị hành chính cấp xã** gồm 09 phường & 55 xã, bỏ cấp huyện).
 
 - **Link trực tiếp:** https://nguyenthanhmrt.github.io/camau-satellite/
+- **Bấm Khu vực → Hiện Du lịch & Công trình lớn gần đây bên dưới (v13):** Chạm bất kỳ vùng nào trên bản đồ 2D/3D hoặc chọn 1 trong 64 Xã/Phường sẽ mở ngay dải trượt ngang phía dưới liệt kê các **điểm Du lịch nổi tiếng** & **Công trình trọng điểm lớn** xếp Gần → Xa (42+ điểm chuẩn toàn tỉnh kết hợp quét thêm OSM trực tuyến), kèm bộ lọc *Tất cả / Du lịch / Công trình*, nút *Ghim lên bản đồ* và *Chỉ đường 1 chạm*.
 - **Ranh giới 64 Xã/Phường (2D & WebGL 3D):** Đủ 64 đa giác hành chính độ nét cao từ OSM, tra cứu ngược tên xã/phường cũ trước sáp nhập và định danh xã/phường offline `<0.2ms` khi nhấn giữ bản đồ.
 - **Lớp Cơ quan Sau Sáp Nhập (57 trụ sở chuẩn 100% Point-in-Polygon):** Công an tỉnh & Công an 09 phường mới (kèm SĐT/Hotline `camau.gov.vn`), UBND & TTPVHCC mới, các Sở 2 cơ sở, Tòa án/VKS/Thuế/Kho bạc và Bệnh viện tuyến tỉnh.
 - **21 Hạng mục Địa điểm Thông minh & Xếp Gần → Xa:** Tự động bật 5 nhóm tiện ích gần nhất khi khởi động, gom cụm thông minh, nút *Quét khu vực này*, tìm kiếm linh hoạt không dấu (Cafe, Quán ăn, Tạp hóa, Nhà thuốc, Cây xăng, ATM, Khách sạn, Chùa/Nhà thờ, Sửa xe...) luôn ưu tiên xếp **Gần → Xa** theo GPS thực.

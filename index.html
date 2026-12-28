@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#070d17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Cà Mau Satellite Pro v12.6 — Bố cục hiện đại tùy biến (Sáng/Tối/OLED/Lái xe), Tìm kiếm & điều khiển bằng giọng nói tiếng Việt, tự bật 21 hạng mục gần đây, 64 Xã/Phường & Chỉ đường." />
-  <meta property="og:title" content="Cà Mau Satellite Pro v12.6 — Bản Đồ Vệ Tinh Thông Minh, Giọng Nói & 64 Xã/Phường Cà Mau" />
-  <meta property="og:description" content="Thanh tìm kiếm hiện đại kèm Giọng nói tiếng Việt, tự động bật quán ăn/cafe/tạp hóa gần đây xếp Gần → Xa, tùy biến giao diện Sáng/Tối/Lái xe, 64 Xã/Phường & Chỉ đường." />
+  <meta name="description" content="Cà Mau Satellite Pro v13 — Bấm khu vực xem ngay Du lịch & Công trình lớn gần đây, 64 Xã/Phường, 21 hạng mục, Giọng nói tiếng Việt & Chỉ đường." />
+  <meta property="og:title" content="Cà Mau Satellite Pro v13 — Bản Đồ Vệ Tinh Thông Minh, Du Lịch & Công Trình Lớn Cà Mau" />
+  <meta property="og:description" content="Chạm bất kỳ khu vực nào để hiện ngay các điểm Du lịch & Công trình lớn gần đây bên dưới, tìm kiếm giọng nói tiếng Việt, 21 hạng mục xếp Gần → Xa, 64 Xã/Phường & Chỉ đường." />
   <meta property="og:type" content="website" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <title>Cà Mau Satellite Pro v12.6 — Bản Đồ Vệ Tinh Thông Minh & Giọng Nói Tỉnh Cà Mau</title>
+  <title>Cà Mau Satellite Pro v13 — Bản Đồ Vệ Tinh Thông Minh, Du Lịch & Công Trình Cà Mau</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="css/style.css" />
@@ -129,7 +129,7 @@
         <button id="btnWeather" class="omni-weather-btn" type="button" title="Xem thời tiết 24h & thông tin Tỉnh Cà Mau">
           <span class="live-dot" aria-hidden="true"></span>
           <div class="omni-brand-col">
-            <span class="omni-title">Cà Mau <span class="ver-tag">v12.6</span></span>
+            <span class="omni-title">Cà Mau <span class="ver-tag">v13</span></span>
             <span id="weatherLine" class="omni-sub">Vệ tinh HD…</span>
           </div>
         </button>
@@ -703,6 +703,26 @@
 
     <!-- Thanh đáy -->
     <footer class="bottom-dock" id="bottomDock">
+      <!-- Khay Khám phá Khu vực: Du lịch & Công trình lớn gần đây (hiện ngay khi bấm vào bất kỳ khu vực nào) -->
+      <section id="areaHighlightsBar" class="area-highlights-bar hidden" aria-label="Du lịch và công trình lớn gần khu vực đã chọn">
+        <div class="area-hl-head">
+          <div class="area-hl-title-wrap">
+            <span id="areaHighlightsTitle" class="area-hl-title">📍 Khu vực đã chọn</span>
+            <span id="areaHighlightsMeta" class="area-hl-meta">Du lịch & Công trình lớn gần đây</span>
+          </div>
+          <div class="area-hl-actions">
+            <div class="area-hl-tabs" role="tablist" aria-label="Lọc điểm nổi bật khu vực">
+              <button type="button" class="area-hl-tab active" data-ahl-filter="all">Tất cả</button>
+              <button type="button" class="area-hl-tab" data-ahl-filter="tourism">🏞 Du lịch</button>
+              <button type="button" class="area-hl-tab" data-ahl-filter="project">🏗 Công trình</button>
+            </div>
+            <button id="btnAreaHighlightsPin" type="button" class="area-hl-pin-btn" title="Ghim các điểm du lịch & công trình gần đây lên bản đồ">📌</button>
+            <button id="btnCloseAreaHighlights" type="button" class="area-hl-close" aria-label="Đóng danh sách khu vực" title="Đóng để quay lại thanh địa danh">✕</button>
+          </div>
+        </div>
+        <div id="areaHighlightsList" class="area-hl-list" role="list"></div>
+      </section>
+
       <div class="telemetry-bar">
         <button id="btnCopyCenterCoord" class="mono-meta clickable" type="button" title="Chạm để sao chép tọa độ tâm">
           <span id="coordReadout">9.1775°N · 105.1545°E</span> 📋
