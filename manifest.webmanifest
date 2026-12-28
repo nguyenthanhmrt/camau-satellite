@@ -1,7 +1,7 @@
 {
-  "name": "Cà Mau Satellite Pro v9 — Bản Đồ Vệ Tinh & Chỉ Đường Tỉnh Cà Mau",
+  "name": "Cà Mau Satellite Pro v10 — Bản Đồ Vệ Tinh & Tìm Kiếm Đa Năng Tỉnh Cà Mau",
   "short_name": "Cà Mau Map",
-  "description": "Bản đồ vệ tinh 2D/3D 60fps Tỉnh Cà Mau (64 xã/phường sau sáp nhập 2025), ranh giới độ nét cao, 57 trụ sở Công an/UBND, Chỉ đường giọng nói giữ sáng màn hình & CRM.",
+  "description": "Tìm kiếm linh hoạt mọi quán ăn, cafe, tạp hóa, sửa xe, 64 xã/phường mới & 57 cơ quan; mọi lớp hiển thị đều bật/tắt độc lập 2D/3D 60fps.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

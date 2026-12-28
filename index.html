@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#070d17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Cà Mau Satellite Pro v9 — Bản đồ Vệ tinh 2D/3D 60fps, Ranh giới độ nét cao 64 Xã/Phường Tỉnh Cà Mau mới (NQ 1655), Chỉ đường giọng nói có WakeLock & tốc độ GPS, Lớp Công an/UBND & CRM." />
-  <meta property="og:title" content="Cà Mau Satellite Pro v9 — Bản Đồ Vệ Tinh & Chỉ Đường Tỉnh Cà Mau (64 Xã/Phường)" />
-  <meta property="og:description" content="Bản đồ vệ tinh 2D/3D 60fps chuẩn dữ liệu 64 Xã/Phường Tỉnh Cà Mau mới, tìm kiếm không dấu, Chỉ đường giọng nói giữ sáng màn hình, 57 trụ sở Công an/UBND & CRM." />
+  <meta name="description" content="Cà Mau Satellite Pro v10 — Tìm kiếm linh hoạt mọi quán ăn, cafe, tạp hóa, sửa xe & địa điểm Tỉnh Cà Mau; tất cả lớp hiển thị đều bật/tắt độc lập 2D/3D 60fps." />
+  <meta property="og:title" content="Cà Mau Satellite Pro v10 — Bản Đồ Vệ Tinh, Tìm Kiếm Đa Năng & Lớp Bật Tắt Tỉnh Cà Mau" />
+  <meta property="og:description" content="Tìm kiếm mọi địa điểm (quán ăn, cafe, tạp hóa, cây xăng, cơ quan, 64 xã/phường mới) + Trung tâm Lớp Bật/Tắt hợp nhất 2D/3D, Chỉ đường giọng nói & CRM." />
   <meta property="og:type" content="website" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <title>Cà Mau Satellite Pro v9 — Bản Đồ Vệ Tinh & Chỉ Đường Tỉnh Cà Mau</title>
+  <title>Cà Mau Satellite Pro v10 — Bản Đồ Vệ Tinh & Tìm Kiếm Đa Năng Tỉnh Cà Mau</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="css/style.css" />
@@ -116,7 +116,7 @@
         <button id="btnWeather" class="brand-pill" type="button" title="Xem dự báo thời tiết 24h & UV Cà Mau">
           <span class="live-dot" aria-hidden="true"></span>
           <div class="brand-text">
-            <h1>Tỉnh Cà Mau <span class="ver-tag">PRO v9</span></h1>
+            <h1>Tỉnh Cà Mau <span class="ver-tag">PRO v10</span></h1>
             <p id="weatherLine">Vệ tinh HD · Đang tải thời tiết…</p>
           </div>
           <span class="chev-mini" aria-hidden="true">▾</span>
@@ -148,7 +148,7 @@
           <span id="crmLockIcon">👥</span> Khách (<span id="crmCountBadge">0</span>)
           <span id="crmDuePill" class="due-pill hidden">⏰ 0</span>
         </button>
-        <button id="btnPoi" class="tool-chip" type="button">🏪 Quanh đây</button>
+        <button id="btnPoi" class="tool-chip" type="button">🏪 Quán & Tiện ích<span id="poiCountBadge"></span></button>
         <button id="btnRadar" class="tool-chip" type="button">🌦 Radar mưa</button>
         <button id="btnSwipe" class="tool-chip" type="button">◧ So sánh rèm</button>
         <button id="btnCorridors" class="tool-chip" type="button">🛣 Tuyến chính</button>
@@ -446,12 +446,16 @@
       </div>
     </section>
 
-    <!-- Thanh Quét tiện ích xung quanh (2D & 3D) -->
-    <section id="poiBar" class="floating-strip hidden" aria-label="Quét tiện ích xung quanh">
+    <!-- Thanh Quét tiện ích xung quanh (10 lớp bật/tắt song song trên 2D & 3D) -->
+    <section id="poiBar" class="floating-strip hidden" aria-label="Bật tắt lớp quán ăn, cafe, tạp hóa và tiện ích">
       <div class="strip-top">
-        <span class="badge-live">NƠI GẦN ĐÂY (2D/3D)</span>
-        <strong id="poiStatus">Chọn loại tiện ích để quét quanh tâm</strong>
-        <button id="btnClosePoi" type="button" class="ghost-icon sm" aria-label="Đóng">✕</button>
+        <span class="badge-live">LỚP QUÁN & TIỆN ÍCH (2D/3D)</span>
+        <strong id="poiStatus">Bật một hoặc nhiều lớp cùng lúc quanh tâm</strong>
+        <div class="inline-links">
+          <button id="btnPoiRefresh" type="button" class="ghost-icon sm" title="Quét lại vùng đang xem">🔄</button>
+          <button id="btnPoiClearAll" type="button" class="ghost-icon sm" title="Tắt hết lớp tiện ích">🗑</button>
+          <button id="btnClosePoi" type="button" class="ghost-icon sm" aria-label="Thu gọn thanh">✕</button>
+        </div>
       </div>
       <div id="poiCategoryRow" class="poi-cat-row"></div>
       <div id="poiResultStrip" class="poi-result-strip hidden"></div>
@@ -508,42 +512,58 @@
       </div>
     </section>
 
-    <!-- Thanh tìm kiếm -->
-    <section id="searchPanel" class="floating-panel hidden" aria-label="Tìm kiếm địa điểm và khách hàng">
+    <!-- Thanh tìm kiếm linh hoạt mọi địa điểm, quán ăn, cafe, tạp hóa... -->
+    <section id="searchPanel" class="floating-panel hidden" aria-label="Tìm kiếm linh hoạt mọi địa điểm">
       <form id="searchForm" class="search-form">
-        <input id="searchInput" type="search" placeholder="Tìm đường, địa danh, hoặc khách hàng ở Cà Mau…" autocomplete="off" />
+        <input id="searchInput" type="search" placeholder="Tìm mọi nơi: quán ăn, cafe, tạp hóa, sửa xe, đường, cơ quan…" autocomplete="off" />
         <button type="submit" class="primary-chip">Tìm</button>
         <button type="button" id="btnCloseSearch" class="ghost-icon" aria-label="Đóng tìm kiếm">✕</button>
       </form>
+      <div id="searchQuickChips" class="search-quick-chips"></div>
+      <div id="searchIntentBanner" class="search-intent-bar hidden"></div>
       <div id="searchResults" class="search-results"></div>
     </section>
 
-    <!-- Bảng lớp vệ tinh & Offline Cache -->
-    <section id="layersPanel" class="floating-panel hidden" aria-label="Cài đặt bản đồ vệ tinh">
+    <!-- Trung tâm Bật/Tắt TẤT CẢ Lớp Hiển Thị (All-in-One Layers Hub) -->
+    <section id="layersPanel" class="floating-panel layers-hub hidden" aria-label="Trung tâm bật tắt tất cả lớp bản đồ">
       <div class="panel-header">
-        <h2>Nguồn Ảnh Vệ Tinh</h2>
-        <button type="button" id="btnCloseLayers" class="ghost-icon sm" aria-label="Đóng">✕</button>
+        <h2>Trung Tâm Lớp Hiển Thị</h2>
+        <div class="inline-links">
+          <button type="button" id="btnLayersResetAux" class="mini-btn danger" title="Tắt nhanh các lớp phụ đang bật">Tắt lớp phụ</button>
+          <button type="button" id="btnCloseLayers" class="ghost-icon sm" aria-label="Đóng">✕</button>
+        </div>
+      </div>
+
+      <div class="panel-header sub">
+        <h2>1. Nguồn Ảnh Vệ Tinh & Quang Phổ</h2>
       </div>
       <div id="basemapGrid" class="option-grid"></div>
+      <div id="filterGrid" class="chip-row" style="margin-top:7px"></div>
 
       <div class="panel-header sub">
-        <h2>Chế Độ Quang Phổ</h2>
+        <h2>2. Quán Ăn, Cafe, Tạp Hóa & Tiện Ích (Bật Nhiều Lớp)</h2>
+        <button type="button" id="btnLayersRescanPoi" class="link-btn">🔄 Quét vùng này</button>
       </div>
-      <div id="filterGrid" class="chip-row"></div>
+      <div id="layersPoiQuickRow" class="chip-row"></div>
 
       <div class="panel-header sub">
-        <h2>Lớp Cơ Quan (Công an, UBND…)</h2>
+        <h2>3. Cơ Quan & Công Cộng (Công an, UBND, Y tế…)</h2>
       </div>
       <div id="layersCivicQuickRow" class="chip-row"></div>
 
+      <div class="panel-header sub">
+        <h2>4. Lớp Bản Đồ, Hành Chính, Thời Tiết & CRM</h2>
+      </div>
       <div class="panel-toggle-row">
-        <label class="toggle-item"><input type="checkbox" id="chkMarkers" checked /><span>Mốc địa danh</span></label>
-        <label class="toggle-item"><input type="checkbox" id="chkCustomers" checked /><span>Mốc khách hàng</span></label>
-        <label class="toggle-item"><input type="checkbox" id="chkZones" checked /><span>Địa bàn bán hàng</span></label>
-        <label class="toggle-item"><input type="checkbox" id="chkHeatmap" /><span>Bản đồ nhiệt</span></label>
-        <label class="toggle-item"><input type="checkbox" id="chkCrosshair" checked /><span>Tâm tọa độ</span></label>
-        <label class="toggle-item"><input type="checkbox" id="chkWardBounds" /><span>Ranh giới & mốc 64 Xã/Phường</span></label>
-        <label class="toggle-item"><input type="checkbox" id="chkCorridors" /><span>Tuyến huyết mạch</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkMarkers" checked /><span>📍 Mốc địa danh</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkWardBounds" /><span>🗺 64 Xã/Phường</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkCorridors" /><span>🛣 Tuyến chính</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkRadarLayer" /><span>🌦 Radar mưa live</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkCustomers" checked /><span>👥 Mốc khách hàng</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkZones" checked /><span>📐 Địa bàn bán hàng</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkHeatmap" /><span>🔥 Bản đồ nhiệt</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkSavedShapes" checked /><span>📏 Vùng/Tuyến đã đo</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkCrosshair" checked /><span>🎯 Tâm tọa độ</span></label>
       </div>
     </section>
 

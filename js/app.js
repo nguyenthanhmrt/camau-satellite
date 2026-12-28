@@ -82,6 +82,13 @@ import {
   findMergedUnitAt,
   normalizeVi
 } from "./merged-admin.js";
+import {
+  POI_LAYERS,
+  detectPoiLayerIntent,
+  fetchMultiPoiLayers,
+  getPoiLayer,
+  searchUniversalOnline
+} from "./universal-search.js";
 
 const STORAGE_KEYS = {
   basemap: "camau_sat_basemap_v4",
@@ -93,6 +100,7 @@ const STORAGE_KEYS = {
   webhookUrl: "camau_sat_webhook_url_v6",
   zones: "camau_sat_zones_v6",
   civicLayers: "camau_sat_civic_layers_v6",
+  poiLayers: "camau_sat_poi_layers_v10",
   recentPlaces: "camau_sat_recent_v9"
 };
 
@@ -106,6 +114,7 @@ const state = {
   showZones: true,
   showHeatmap: false,
   showCrosshair: true,
+  showSavedShapes: true,
   showWardBounds: false,
   units64Filter: "all",
   showCorridors: false,
@@ -170,6 +179,7 @@ const state = {
   customers: loadJsonArray(STORAGE_KEYS.customers),
   zones: loadJsonArray(STORAGE_KEYS.zones),
   activeCivicGroups: loadJsonArray(STORAGE_KEYS.civicLayers),
+  activePoiLayers: loadJsonArray(STORAGE_KEYS.poiLayers),
   civicOsmExtras: [],
   recentPlaces: loadJsonArray(STORAGE_KEYS.recentPlaces)
 };
@@ -325,6 +335,9 @@ const el = {
   offlineCacheProgress: document.getElementById("offlineCacheProgress"),
   btnRadar: document.getElementById("btnRadar"),
   btnPoi: document.getElementById("btnPoi"),
+  poiCountBadge: document.getElementById("poiCountBadge"),
+  btnPoiRefresh: document.getElementById("btnPoiRefresh"),
+  btnPoiClearAll: document.getElementById("btnPoiClearAll"),
   btnSwipe: document.getElementById("btnSwipe"),
   btnWardBounds: document.getElementById("btnWardBounds"),
   units64Panel: document.getElementById("units64Panel"),
@@ -374,16 +387,23 @@ const el = {
   searchPanel: document.getElementById("searchPanel"),
   searchForm: document.getElementById("searchForm"),
   searchInput: document.getElementById("searchInput"),
+  searchQuickChips: document.getElementById("searchQuickChips"),
+  searchIntentBanner: document.getElementById("searchIntentBanner"),
   searchResults: document.getElementById("searchResults"),
   btnCloseSearch: document.getElementById("btnCloseSearch"),
   layersPanel: document.getElementById("layersPanel"),
   btnCloseLayers: document.getElementById("btnCloseLayers"),
+  btnLayersResetAux: document.getElementById("btnLayersResetAux"),
+  btnLayersRescanPoi: document.getElementById("btnLayersRescanPoi"),
+  layersPoiQuickRow: document.getElementById("layersPoiQuickRow"),
   basemapGrid: document.getElementById("basemapGrid"),
   filterGrid: document.getElementById("filterGrid"),
   chkMarkers: document.getElementById("chkMarkers"),
   chkCustomers: document.getElementById("chkCustomers"),
   chkZones: document.getElementById("chkZones"),
   chkHeatmap: document.getElementById("chkHeatmap"),
+  chkRadarLayer: document.getElementById("chkRadarLayer"),
+  chkSavedShapes: document.getElementById("chkSavedShapes"),
   chkCrosshair: document.getElementById("chkCrosshair"),
   chkWardBounds: document.getElementById("chkWardBounds"),
   chkCorridors: document.getElementById("chkCorridors"),
@@ -702,6 +722,7 @@ function initMap() {
   renderFilterOptions();
   renderSwipeSelect();
   renderPoiCategories();
+  renderSearchQuickChips();
   initCrmUI();
   renderZoneColorPicker();
   updatePinLockIndicator();
@@ -709,6 +730,7 @@ function initMap() {
   renderCustomers();
   renderCivicControls();
   renderCivicLayer();
+  if (state.activePoiLayers.length) refreshActivePoiLayers(false);
   renderSavedShapesOnMap();
   fetchCaMauWeather();
   applyDeepLinkFromUrl();
@@ -1584,74 +1606,144 @@ async function fetchCaMauWeather() {
 }
 
 function renderPoiCategories() {
+  const activeCount = state.activePoiLayers.length;
+  if (el.poiCountBadge) el.poiCountBadge.textContent = activeCount > 0 ? ` (${activeCount})` : "";
+  el.btnPoi.classList.toggle("active", activeCount > 0 || state.poiActive);
+
+  // 1. Thanh chip multi-toggle trên poiBar
   el.poiCategoryRow.innerHTML = "";
-  POI_CATEGORIES.forEach((cat) => {
+  const fragBar = document.createDocumentFragment();
+  POI_LAYERS.forEach((cat) => {
+    const on = state.activePoiLayers.includes(cat.id);
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `poi-cat-btn ${cat.id === state.poiCategoryId ? "active" : ""}`;
-    btn.textContent = `${cat.icon} ${cat.label}`;
-    btn.addEventListener("click", () => scanPoiCategory(cat));
-    el.poiCategoryRow.appendChild(btn);
+    btn.className = `poi-cat-btn ${on ? "active" : ""}`;
+    if (on) btn.style.borderColor = cat.color;
+    btn.textContent = `${cat.icon} ${cat.short}`;
+    btn.addEventListener("click", () => togglePoiLayer(cat.id));
+    fragBar.appendChild(btn);
   });
+  el.poiCategoryRow.appendChild(fragBar);
+
+  // 2. Đồng bộ sang Trung tâm Lớp Hiển Thị (layersPanel)
+  if (el.layersPoiQuickRow) {
+    el.layersPoiQuickRow.innerHTML = "";
+    const fragHub = document.createDocumentFragment();
+    POI_LAYERS.forEach((cat) => {
+      const on = state.activePoiLayers.includes(cat.id);
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `filter-chip ${on ? "active" : ""}`;
+      chip.textContent = `${cat.icon} ${cat.short}`;
+      chip.addEventListener("click", () => togglePoiLayer(cat.id));
+      fragHub.appendChild(chip);
+    });
+    el.layersPoiQuickRow.appendChild(fragHub);
+  }
 }
 
 function togglePoi(force) {
   const next = typeof force === "boolean" ? force : !state.poiActive;
   state.poiActive = next;
-  el.btnPoi.classList.toggle("active", next);
   el.poiBar.classList.toggle("hidden", !next);
+  renderPoiCategories();
   if (next) {
     closePanels();
     if (state.swipeActive) toggleSwipe(false);
     if (state.radarActive) toggleRadar(false);
     if (state.measureActive) toggleMeasure(false);
-  } else {
-    poiLayer.clearLayers(); state.poiItems = []; state.poiCategoryId = null;
-    if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], "#38bdf8", null);
-    el.poiResultStrip.classList.add("hidden"); el.poiResultStrip.innerHTML = "";
-    el.poiStatus.textContent = "Chọn loại tiện ích để quét quanh tâm";
-    renderPoiCategories();
   }
 }
 
-async function scanPoiCategory(cat) {
-  state.poiCategoryId = cat.id; state.poiColor = cat.color;
-  renderPoiCategories(); poiLayer.clearLayers(); el.poiResultStrip.classList.add("hidden");
-  const center = getCurrentCenter(), radius = getCurrentZoom() <= 13 ? 3500 : 1800;
-  el.poiStatus.textContent = `Đang quét ${cat.label} trong ${(radius / 1000).toFixed(1)} km…`;
-  const query = `[out:json][timeout:12];(node${cat.filter}(around:${radius},${center.lat},${center.lng});way${cat.filter}(around:${radius},${center.lat},${center.lng}););out center 35;`;
-  let elements = null;
-  for (const url of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
-    try {
-      const res = await fetch(url, { method: "POST", body: `data=${encodeURIComponent(query)}`, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-      if (res.ok) { elements = (await res.json()).elements || []; break; }
-    } catch {}
+async function togglePoiLayer(layerId, forceOn = null) {
+  const exists = state.activePoiLayers.includes(layerId);
+  const nextOn = forceOn === null ? !exists : forceOn;
+  if (nextOn && !exists) state.activePoiLayers = [...state.activePoiLayers, layerId];
+  else if (!nextOn && exists) state.activePoiLayers = state.activePoiLayers.filter((id) => id !== layerId);
+  else if (nextOn && exists) {
+    await refreshActivePoiLayers(false);
+    return;
   }
-  if (!elements) { el.poiStatus.textContent = "Máy chủ OSM đang bận — thử lại sau"; showToast("Không kết nối được Overpass OSM"); return; }
 
-  const items = elements.map((item, idx) => {
-    const lat = item.lat ?? item.center?.lat, lng = item.lon ?? item.center?.lon;
-    if (typeof lat !== "number" || typeof lng !== "number") return null;
-    const tags = item.tags || {}, name = tags.name || tags["name:vi"] || tags.brand || `${cat.label} #${idx + 1}`;
-    const addr = [tags["addr:housenumber"], tags["addr:street"], tags["addr:suburb"]].filter(Boolean).join(" ");
-    const dist = haversineMeters(center.lat, center.lng, lat, lng);
-    return { id: `poi_${item.id}`, icon: cat.icon, name, tag: `${cat.label.toUpperCase()} · CÁCH ${formatDistance(dist).toUpperCase()}`, lat, lng, zoom: 18, closeZoom: 19, dist, desc: addr ? `Địa chỉ: ${addr}. Cách tâm ${formatDistance(dist)}.` : `OpenStreetMap · Cách tâm ${formatDistance(dist)}.` };
-  }).filter(Boolean).sort((a, b) => a.dist - b.dist).slice(0, 24);
+  saveJson(STORAGE_KEYS.poiLayers, state.activePoiLayers);
+  renderPoiCategories();
+  const cfg = getPoiLayer(layerId);
+  if (!state.activePoiLayers.length) {
+    clearPoiMarkersOnly();
+    showToast(`Đã tắt lớp ${cfg.icon} ${cfg.label}`);
+    return;
+  }
+  showToast(nextOn ? `Đang bật lớp ${cfg.icon} ${cfg.label}…` : `Đã tắt lớp ${cfg.icon} ${cfg.label}`);
+  await refreshActivePoiLayers(false);
+}
+
+function clearPoiMarkersOnly() {
+  poiLayer.clearLayers();
+  state.poiItems = [];
+  if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], "#38bdf8", null);
+  el.poiResultStrip.classList.add("hidden");
+  el.poiResultStrip.innerHTML = "";
+  el.poiStatus.textContent = "Bật một hoặc nhiều lớp cùng lúc quanh tâm";
+}
+
+function clearAllPoiLayers(notify = true) {
+  state.activePoiLayers = [];
+  saveJson(STORAGE_KEYS.poiLayers, []);
+  clearPoiMarkersOnly();
+  renderPoiCategories();
+  if (notify) showToast("Đã tắt tất cả lớp quán ăn, cafe & tiện ích");
+}
+
+async function refreshActivePoiLayers(forceRefresh = false) {
+  if (!state.activePoiLayers.length) { clearPoiMarkersOnly(); return; }
+  const center = getCurrentCenter();
+  const radius = getCurrentZoom() <= 13 ? 4000 : 2200;
+  const names = state.activePoiLayers.map((id) => getPoiLayer(id).short).join(", ");
+  el.poiStatus.textContent = `Đang quét ${names} (${(radius / 1000).toFixed(1)} km)…`;
+
+  const items = await fetchMultiPoiLayers(center, state.activePoiLayers, radius, forceRefresh);
+  if (items === null) {
+    el.poiStatus.textContent = "Máy chủ OSM đang bận — bấm 🔄 để thử lại";
+    showToast("Máy chủ Overpass OSM tạm bận");
+    return;
+  }
 
   state.poiItems = items;
-  if (!items.length) { el.poiStatus.textContent = `Không thấy ${cat.label} trong ${(radius / 1000).toFixed(1)} km`; if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], cat.color, null); return; }
-  el.poiStatus.textContent = `Tìm thấy ${items.length} ${cat.label} gần nhất`;
-  el.poiResultStrip.innerHTML = ""; el.poiResultStrip.classList.remove("hidden");
+  poiLayer.clearLayers();
+  el.poiResultStrip.innerHTML = "";
+
+  if (!items.length) {
+    el.poiStatus.textContent = `Chưa thấy ${names} trong ${(radius / 1000).toFixed(1)} km (thử thu nhỏ hoặc chuyển khu vực)`;
+    el.poiResultStrip.classList.add("hidden");
+    if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], "#38bdf8", null);
+    return;
+  }
+
+  el.poiStatus.textContent = `Đang hiện ${items.length} điểm (${state.activePoiLayers.length} lớp đang bật)`;
+  const frag = document.createDocumentFragment();
   items.forEach((poi) => {
-    const icon = L.divIcon({ className: "", html: `<div class="poi-marker" style="background:${cat.color}">${cat.icon}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] });
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="poi-marker" style="background:${poi.color}">${poi.icon}</div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    });
     L.marker([poi.lat, poi.lng], { icon }).addTo(poiLayer).on("click", () => focusPlace(poi, true));
+  });
+  items.slice(0, 28).forEach((poi) => {
     const card = document.createElement("button");
-    card.type = "button"; card.className = "poi-card";
+    card.type = "button";
+    card.className = "poi-card";
     card.innerHTML = `<strong>${poi.icon} ${poi.name}</strong><span>Cách ${formatDistance(poi.dist)}</span>`;
     card.addEventListener("click", () => focusPlace(poi, true));
-    el.poiResultStrip.appendChild(card);
+    frag.appendChild(card);
   });
-  if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers(items, cat.color, (poi) => focusPlace(poi, true));
+  el.poiResultStrip.appendChild(frag);
+  el.poiResultStrip.classList.remove("hidden");
+
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.syncPoiMarkers(items, "#38bdf8", (poi) => focusPlace(poi, true));
+  }
 }
 
 /* ---------- BASEMAPS, FILTERS, SWIPE, MEASURE, RADAR, 3D ---------- */
@@ -1862,6 +1954,7 @@ function confirmSaveShape() {
 
 function renderSavedShapesOnMap() {
   savedShapeLayer.clearLayers();
+  if (!state.showSavedShapes) return;
   state.savedShapes.forEach((sh) => {
     if (!Array.isArray(sh.coords) || sh.coords.length < 2) return;
     if (sh.type === "area" && sh.coords.length >= 3) L.polygon(sh.coords, { color: "#34d399", weight: 2, fillColor: "#34d399", fillOpacity: 0.18 }).bindTooltip(`${sh.name} (${sh.summary})`, { sticky: true, className: "corridor-label" }).addTo(savedShapeLayer);
@@ -1906,6 +1999,7 @@ async function toggleRadar(force) {
   const next = typeof force === "boolean" ? force : !state.radarActive;
   if (next && state.is3D) toggle3D(false);
   state.radarActive = next; el.btnRadar.classList.toggle("active", next); el.radarBar.classList.toggle("hidden", !next);
+  if (el.chkRadarLayer) el.chkRadarLayer.checked = next;
   if (next) {
     closePanels();
     if (state.swipeActive) toggleSwipe(false);
@@ -2499,43 +2593,108 @@ function startTour() {
 function runTourStep() { if (!state.tourActive) return; focusPlace(LANDMARKS[state.tourIndex], true); state.tourIndex = (state.tourIndex + 1) % LANDMARKS.length; state.tourTimer = setTimeout(runTourStep, 5200); }
 function stopTour(notify = true) { state.tourActive = false; clearTimeout(state.tourTimer); el.btnTour.classList.remove("active"); el.tourIconPlay.classList.remove("hidden"); el.tourIconPause.classList.add("hidden"); if (notify) showToast("Đã dừng bay tự động"); }
 
-async function handleSearch(ev) {
-  ev.preventDefault();
-  const q = el.searchInput.value.trim(); if (!q) { renderSearchSuggestions(""); return; }
-  const normalized = normalizeVi(q);
-  const unit64Hits = MERGED_UNITS_64.filter((u) => matchVi(`${u.name} ${u.detail}`, normalized)).map(unit64ToPlace);
-  const crmHits = state.crmUnlocked ? state.customers.filter((c) => matchVi(`${c.name} ${c.phone || ""} ${c.address || ""}`, normalized)).map(customerToPlace) : [];
-  const civicHits = getAllCivicPlaces().filter((p) => matchVi(`${p.name} ${p.address || ""} ${p.desc || ""}`, normalized)).map(civicToPlace);
-  const localHits = getAllPlaces().filter((p) => matchVi(`${p.name} ${p.shortName || ""} ${p.desc || ""}`, normalized));
-  el.searchResults.innerHTML = '<div class="search-item"><span>Đang tìm trên toàn Tỉnh Cà Mau mới…</span></div>';
-  let remoteHits = [];
-  try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=vn&viewbox=104.65,9.65,105.90,8.50&q=${encodeURIComponent(q + " Cà Mau")}`, { headers: { "Accept-Language": "vi" } });
-    if (res.ok) remoteHits = (await res.json()).map((item, idx) => ({ id: `osm_${idx}_${item.place_id}`, icon: "🔎", name: item.display_name.split(",")[0], tag: "KẾT QUẢ TÌM KIẾM", lat: parseFloat(item.lat), lng: parseFloat(item.lon), zoom: 17, closeZoom: 19, desc: item.display_name }));
-  } catch {}
-  const combined = [...unit64Hits, ...civicHits, ...crmHits, ...localHits, ...remoteHits];
-  el.searchResults.innerHTML = "";
-  if (!combined.length) { el.searchResults.innerHTML = '<div class="search-item"><span>Không tìm thấy kết quả phù hợp.</span></div>'; return; }
+function renderSearchQuickChips() {
+  if (!el.searchQuickChips) return;
+  el.searchQuickChips.innerHTML = "";
   const frag = document.createDocumentFragment();
-  combined.slice(0, 9).forEach((place) => {
-    const item = document.createElement("button"); item.type = "button"; item.className = "search-item";
-    item.innerHTML = `<strong>${place.icon || "📍"} ${place.name}</strong><span>${place.desc}</span>`;
-    item.addEventListener("click", () => { addRecentPlace(place); closePanels(); focusPlace(place, true); }); frag.appendChild(item);
+  POI_LAYERS.slice(0, 8).forEach((cat) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "recent-chip";
+    b.textContent = `${cat.icon} ${cat.short}`;
+    b.addEventListener("click", async () => {
+      el.searchInput.value = cat.label;
+      await handleSearch(new Event("submit"));
+    });
+    frag.appendChild(b);
+  });
+  el.searchQuickChips.appendChild(frag);
+}
+
+function updateSearchIntentBanner(rawQuery) {
+  if (!el.searchIntentBanner) return;
+  const intent = detectPoiLayerIntent(rawQuery);
+  if (!intent) {
+    el.searchIntentBanner.classList.add("hidden");
+    el.searchIntentBanner.innerHTML = "";
+    return;
+  }
+  const isOn = state.activePoiLayers.includes(intent.id);
+  el.searchIntentBanner.innerHTML = `
+    <span>${intent.icon} Lớp <strong>${intent.label}</strong></span>
+    <button type="button" class="mini-btn ${isOn ? "ok-btn" : "accent"}" id="btnSearchToggleIntent">${isOn ? "✅ Đang bật trên bản đồ" : "+ Bật lớp này"}</button>
+  `;
+  el.searchIntentBanner.querySelector("#btnSearchToggleIntent").addEventListener("click", async () => {
+    await togglePoiLayer(intent.id, !isOn);
+    updateSearchIntentBanner(rawQuery);
+  });
+  el.searchIntentBanner.classList.remove("hidden");
+}
+
+function renderSearchResultRows(items) {
+  el.searchResults.innerHTML = "";
+  if (!items.length) {
+    el.searchResults.innerHTML = '<div class="search-item"><span>Không tìm thấy kết quả phù hợp — thử bấm "Tìm" để quét trực tuyến toàn tỉnh.</span></div>';
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  items.slice(0, 14).forEach((place) => {
+    const wrap = document.createElement("div");
+    wrap.className = "search-item-row";
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "search-item";
+    item.innerHTML = `<strong>${place.icon || "📍"} ${place.name}</strong><span>${place.desc || place.tag || ""}</span>`;
+    item.addEventListener("click", () => { addRecentPlace(place); closePanels(); focusPlace(place, true); });
+
+    const navBtn = document.createElement("button");
+    navBtn.type = "button";
+    navBtn.className = "ghost-icon sm";
+    navBtn.title = "Chỉ đường tới đây";
+    navBtn.textContent = "🧭";
+    navBtn.addEventListener("click", () => { addRecentPlace(place); closePanels(); navigateDirectlyTo(place); });
+
+    wrap.appendChild(item);
+    wrap.appendChild(navBtn);
+    frag.appendChild(wrap);
   });
   el.searchResults.appendChild(frag);
 }
 
+async function handleSearch(ev) {
+  ev.preventDefault();
+  const q = el.searchInput.value.trim(); if (!q) { renderSearchSuggestions(""); return; }
+  updateSearchIntentBanner(q);
+  const center = getCurrentCenter();
+  const normalized = normalizeVi(q);
+
+  const unit64Hits = MERGED_UNITS_64.filter((u) => matchVi(`${u.name} ${u.detail}`, normalized)).map(unit64ToPlace);
+  const crmHits = state.crmUnlocked ? state.customers.filter((c) => matchVi(`${c.name} ${c.phone || ""} ${c.address || ""}`, normalized)).map(customerToPlace) : [];
+  const civicHits = getAllCivicPlaces().filter((p) => matchVi(`${p.name} ${p.address || ""} ${p.desc || ""}`, normalized)).map(civicToPlace);
+  const localHits = getAllPlaces().filter((p) => matchVi(`${p.name} ${p.shortName || ""} ${p.desc || ""}`, normalized));
+  const cachedPoiHits = state.poiItems.filter((p) => matchVi(`${p.name} ${p.tag || ""} ${p.desc || ""}`, normalized));
+
+  const instantLocal = [...cachedPoiHits, ...civicHits, ...crmHits, ...unit64Hits, ...localHits];
+  if (instantLocal.length) renderSearchResultRows(instantLocal);
+  else el.searchResults.innerHTML = '<div class="search-item"><span>🔎 Đang quét quán ăn, cafe, tạp hóa & địa điểm quanh vùng…</span></div>';
+
+  const { results: remoteHits } = await searchUniversalOnline(q, center);
+  const combined = [...instantLocal, ...remoteHits];
+  renderSearchResultRows(combined);
+}
+
 function renderSearchSuggestions(filterText) {
+  updateSearchIntentBanner(filterText);
   const q = normalizeVi(filterText);
-  const pool = [...MERGED_UNITS_64.map(unit64ToPlace), ...getAllCivicPlaces().map(civicToPlace), ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []), ...getAllPlaces()];
-  el.searchResults.innerHTML = "";
-  const frag = document.createDocumentFragment();
-  pool.filter((p) => !q || matchVi(`${p.name} ${p.shortName || ""} ${p.desc || ""}`, q)).slice(0, 8).forEach((place) => {
-    const item = document.createElement("button"); item.type = "button"; item.className = "search-item";
-    item.innerHTML = `<strong>${place.icon || "📍"} ${place.name}</strong><span>${place.tag || "Địa danh"}</span>`;
-    item.addEventListener("click", () => { addRecentPlace(place); closePanels(); focusPlace(place, true); }); frag.appendChild(item);
-  });
-  el.searchResults.appendChild(frag);
+  const pool = [
+    ...state.poiItems,
+    ...getAllCivicPlaces().map(civicToPlace),
+    ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []),
+    ...MERGED_UNITS_64.map(unit64ToPlace),
+    ...getAllPlaces()
+  ];
+  const localMatches = pool.filter((p) => !q || matchVi(`${p.name} ${p.shortName || ""} ${p.desc || ""}`, q)).slice(0, 8);
+  renderSearchResultRows(localMatches);
 }
 
 function closePanels() {
@@ -2636,27 +2795,18 @@ function renderNavSuggestions(field, queryText) {
 
   renderRows(matches);
 
-  // Tự động gợi ý thêm tên đường / địa chỉ online toàn Tỉnh Cà Mau khi gõ >= 3 ký tự
+  // Tự động gợi ý thêm quán ăn, cafe, tạp hóa & tên đường online toàn Tỉnh Cà Mau khi gõ >= 3 ký tự
   clearTimeout(navOnlineTimer);
   if (raw.length >= 3) {
     navOnlineTimer = setTimeout(async () => {
       try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=4&countrycodes=vn&viewbox=104.65,9.65,105.90,8.50&q=${encodeURIComponent(raw + " Cà Mau")}`, { headers: { "Accept-Language": "vi" } });
-        if (!res.ok) return;
-        const arr = await res.json();
+        const { results: remote } = await searchUniversalOnline(raw, getCurrentCenter());
         if (state.navSuggestField !== field) return;
         const curTxt = (field === "A" ? el.navFromInput.value : el.navToInput.value).trim();
         if (curTxt !== raw) return;
-        const remote = arr.map((item) => ({
-          icon: "🔎",
-          name: item.display_name.split(",")[0],
-          tag: item.display_name.split(",").slice(1, 3).join(",").trim() || "Tỉnh Cà Mau",
-          lat: parseFloat(item.lat),
-          lng: parseFloat(item.lon)
-        }));
-        renderRows([...matches.slice(0, 4), ...remote]);
+        renderRows([...matches.slice(0, 4), ...remote.slice(0, 5)]);
       } catch {}
-    }, 360);
+    }, 340);
   }
 }
 
@@ -3226,6 +3376,24 @@ function bindEvents() {
   /* Other Tools */
   el.btnPoi.addEventListener("click", () => togglePoi());
   el.btnClosePoi.addEventListener("click", () => togglePoi(false));
+  el.btnPoiRefresh.addEventListener("click", () => refreshActivePoiLayers(true));
+  el.btnPoiClearAll.addEventListener("click", () => clearAllPoiLayers(true));
+  el.btnLayersRescanPoi.addEventListener("click", () => {
+    if (!state.activePoiLayers.length) { showToast("Hãy bật ít nhất 1 lớp quán/tiện ích bên dưới trước"); return; }
+    refreshActivePoiLayers(true);
+  });
+  el.btnLayersResetAux.addEventListener("click", () => {
+    clearAllPoiLayers(false);
+    state.activeCivicGroups = [];
+    saveJson(STORAGE_KEYS.civicLayers, []);
+    renderCivicControls();
+    renderCivicLayer();
+    if (state.showWardBounds) toggleWardBounds(false);
+    if (state.showCorridors) toggleCorridors(false);
+    if (state.radarActive) toggleRadar(false);
+    if (state.showHeatmap) toggleHeatmap(false);
+    showToast("Đã tắt nhanh tất cả các lớp phụ!");
+  });
   el.btnRadar.addEventListener("click", () => toggleRadar());
   el.btnCloseRadar.addEventListener("click", () => toggleRadar(false));
   el.btnRadarPlay.addEventListener("click", () => { state.radarPlaying = !state.radarPlaying; if (state.radarPlaying) startRadarPlayback(); else stopRadarPlayback(); });
@@ -3278,6 +3446,8 @@ function bindEvents() {
   el.chkCustomers.addEventListener("change", () => { state.showCustomers = el.chkCustomers.checked; renderCustomers(); });
   el.chkZones.addEventListener("change", () => { state.showZones = el.chkZones.checked; renderZones(); });
   el.chkHeatmap.addEventListener("change", () => toggleHeatmap(el.chkHeatmap.checked));
+  el.chkRadarLayer.addEventListener("change", () => toggleRadar(el.chkRadarLayer.checked));
+  el.chkSavedShapes.addEventListener("change", () => { state.showSavedShapes = el.chkSavedShapes.checked; renderSavedShapesOnMap(); });
   el.chkCrosshair.addEventListener("change", () => { state.showCrosshair = el.chkCrosshair.checked; el.crosshair.classList.toggle("hidden", !state.showCrosshair); });
 
   el.btnZoomIn.addEventListener("click", () => (state.is3D && !state.cssTiltFallback ? globe3D.zoomIn() : map.zoomIn()));

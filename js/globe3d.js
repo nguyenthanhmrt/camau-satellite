@@ -351,7 +351,7 @@ export class Satellite3DController {
       const node = document.createElement("button");
       node.type = "button";
       node.className = "poi-marker";
-      node.style.background = color;
+      node.style.background = poi.color || color || "#38bdf8";
       node.textContent = poi.icon || "📍";
       node.title = poi.name;
       node.addEventListener("click", (ev) => { ev.stopPropagation(); if (onSelect) onSelect(poi); });
