@@ -1823,10 +1823,80 @@ html, body {
 }
 .app-shell.theme-light .fl-pill.active { color: #ffffff; }
 
+.fl-alt-top-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fl-custom-alt-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(168, 85, 247, 0.38);
+  border-radius: 10px;
+  padding: 2px 3px;
+}
+.fl-alt-input {
+  width: 62px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-align: right;
+  padding: 0 4px;
+  outline: none;
+}
+.fl-unit-toggle {
+  display: inline-flex;
+  background: rgba(148, 197, 255, 0.1);
+  border-radius: 7px;
+  padding: 1px;
+  gap: 1px;
+}
+.fl-unit-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 0 7px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.fl-unit-btn.active {
+  background: #a855f7;
+  color: #ffffff;
+}
+.fl-apply-btn {
+  border: 0;
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #031525;
+  font-size: 11px;
+  font-weight: 800;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.app-shell.theme-light .fl-custom-alt-row {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(124, 58, 237, 0.36);
+}
+.app-shell.theme-light .fl-alt-input { color: #0f172a; }
+.app-shell.theme-light .fl-apply-btn { color: #ffffff; }
+
 @media (max-width: 395px) {
   .flight-hud { padding: 7px 8px 8px; gap: 6px; }
   .fl-telemetry-row { grid-template-columns: repeat(2, 1fr); gap: 4px; }
   .fl-pill { font-size: 10px; min-height: 26px; padding: 0 7px; }
+  .fl-alt-input { width: 54px; font-size: 11.5px; }
 }
 
 /* Thiết bị dùng chuột (Desktop / Tablet bàn phím): Hover mượt & Scrollbar mảnh */

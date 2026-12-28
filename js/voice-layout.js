@@ -108,6 +108,16 @@ export function parseVoiceCommandVi(transcript) {
   }
 
   // 2. Lệnh bật/tắt nhanh chế độ 3D, Radar, 64 xã phường, Cơ quan (hỗ trợ từ đệm tự nhiên: "bật bản đồ 3D", "bật lớp Công an"...)
+  // Lệnh chỉnh chiều cao bay trực tiếp bằng m / km (vd: "độ cao 500 mét", "bay cao 1.5 km", "hạ xuống 150m")
+  const altMatch = norm.match(/(?:do cao|chieu cao|bay cao|bay o|ha xuong|len cao|nang len|bay)\s*(\d+(?:[.,]\d+)?)\s*(km|ki lo met|kilomet|cay so|m|met)\b/);
+  if (altMatch) {
+    const val = parseFloat(altMatch[1].replace(",", "."));
+    if (Number.isFinite(val) && val > 0) {
+      const isKm = /^(km|ki lo met|kilomet|cay so)$/.test(altMatch[2]);
+      const altMeters = Math.max(80, Math.min(15000, Math.round(isKm ? val * 1000 : val)));
+      return { action: "flightAlt", altMeters, unit: isKm ? "km" : "m", raw };
+    }
+  }
   if (/^(bat|mo|xem)?\s*(?:che do\s+)?(bay gia lap|bay 3d|bay do cao|flycam|bay tu tren xuong)\b/.test(norm)) return { action: "flight", value: true, raw };
   if (/^(tat|dong|dung|thoat)\s+(bay|bay 3d|bay gia lap|flycam)\b/.test(norm)) return { action: "flight", value: false, raw };
   if (/^(bat|mo|xem)\s+(?:(?:ban do|che do|lop|goc nhin)\s+)?3d\b/.test(norm)) return { action: "toggle3d", value: true, raw };

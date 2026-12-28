@@ -233,6 +233,7 @@ const state = {
   flightMode: "glide",
   flightSpeedMult: 1,
   flightAltMeters: 350,
+  flightAltUnit: "m",
   flightPitch: 28
 };
 
@@ -290,6 +291,8 @@ const el = {
   flUnitName: document.getElementById("flUnitName"),
   btnCloseFlight: document.getElementById("btnCloseFlight"),
   flAltSlider: document.getElementById("flAltSlider"),
+  flAltInput: document.getElementById("flAltInput"),
+  btnFlAltApply: document.getElementById("btnFlAltApply"),
   btnFlAltDown: document.getElementById("btnFlAltDown"),
   btnFlAltUp: document.getElementById("btnFlAltUp"),
   btnFlPlayToggle: document.getElementById("btnFlPlayToggle"),
@@ -3280,15 +3283,73 @@ function logSliderToAlt(val) {
   return Math.round(FLIGHT_ALT_MIN * Math.pow(FLIGHT_ALT_MAX / FLIGHT_ALT_MIN, ratio));
 }
 
-function formatFlightAlt(m) {
-  if (!Number.isFinite(m)) return "350 m";
-  return m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 1 : 2)} km` : `${Math.round(m)} m`;
+function formatFlightAlt(m, unit = state.flightAltUnit) {
+  if (!Number.isFinite(m)) return unit === "km" ? "0.35 km" : "350 m";
+  if (unit === "km") {
+    const km = m / 1000;
+    return `${km >= 10 ? km.toFixed(1) : km.toFixed(2)} km`;
+  }
+  if (m >= 1000) return `${Math.round(m).toLocaleString("vi-VN")} m`;
+  return `${Math.round(m)} m`;
+}
+
+function syncFlightAltInput(altMeters, force = false) {
+  if (!el.flAltInput || !Number.isFinite(altMeters)) return;
+  if (!force && document.activeElement === el.flAltInput) return;
+  if (state.flightAltUnit === "km") {
+    const km = altMeters / 1000;
+    el.flAltInput.value = km >= 10 ? km.toFixed(1) : Number(km.toFixed(2)).toString();
+  } else {
+    el.flAltInput.value = String(Math.round(altMeters));
+  }
+}
+
+function setFlightAltUnit(nextUnit) {
+  if (nextUnit !== "m" && nextUnit !== "km") return;
+  const prevUnit = state.flightAltUnit;
+  state.flightAltUnit = nextUnit;
+  document.querySelectorAll("[data-fl-unit]").forEach((b) => b.classList.toggle("active", b.dataset.flUnit === nextUnit));
+  if (el.flAltInput) {
+    el.flAltInput.placeholder = nextUnit === "km" ? "VD: 1.5" : "VD: 350";
+    // Quy đổi số hiện tại trong ô sang đơn vị mới nếu đang có giá trị hợp lệ
+    const rawNum = parseFloat(String(el.flAltInput.value || "").replace(",", "."));
+    if (Number.isFinite(rawNum) && rawNum > 0 && prevUnit !== nextUnit) {
+      const meters = prevUnit === "km" ? rawNum * 1000 : rawNum;
+      syncFlightAltInput(meters, true);
+    } else {
+      syncFlightAltInput(state.flightAltMeters, true);
+    }
+  }
+  if (el.flAltVal) el.flAltVal.textContent = formatFlightAlt(state.flightAltMeters, nextUnit);
+}
+
+function applyFlightAltFromInput() {
+  if (!el.flAltInput) return;
+  const raw = String(el.flAltInput.value || "").trim().replace(",", ".");
+  const num = parseFloat(raw);
+  if (!Number.isFinite(num) || num <= 0) {
+    showToast("Nhập số chiều cao hợp lệ (vd: 350 m hoặc 1.5 km)");
+    syncFlightAltInput(state.flightAltMeters, true);
+    return;
+  }
+  const rawMeters = state.flightAltUnit === "km" ? num * 1000 : num;
+  const clamped = Math.max(FLIGHT_ALT_MIN, Math.min(FLIGHT_ALT_MAX, Math.round(rawMeters)));
+  if (rawMeters < FLIGHT_ALT_MIN || rawMeters > FLIGHT_ALT_MAX) {
+    showToast(`Độ cao hỗ trợ từ ${FLIGHT_ALT_MIN} m đến ${FLIGHT_ALT_MAX / 1000} km — đã đặt ${formatFlightAlt(clamped)}`);
+  } else {
+    showToast(`✈️ Đã chỉnh độ cao bay: ${formatFlightAlt(clamped, state.flightAltUnit)}`, 2200);
+  }
+  globe3D.setAltitudeMeters(clamped, { duration: 480 });
+  updateFlightHudReadouts({ altMeters: clamped });
+  syncFlightAltInput(clamped, true);
+  el.flAltInput.blur();
 }
 
 function updateFlightHudReadouts({ altMeters, pitch, speedKmh, lat, lng, waypointName } = {}) {
   if (Number.isFinite(altMeters)) {
     state.flightAltMeters = Math.round(altMeters);
     if (el.flAltVal) el.flAltVal.textContent = formatFlightAlt(altMeters);
+    syncFlightAltInput(altMeters, false);
     if (el.flAltSlider && document.activeElement !== el.flAltSlider) {
       el.flAltSlider.value = String(altToLogSlider(altMeters));
     }
@@ -3900,6 +3961,18 @@ async function handleVoiceTranscript(transcript, mode = "global") {
   if (cmd.action === "flight") {
     if (cmd.value) openFlightSimHud({ autoPlay: true, altMeters: 350, pitch: 28 });
     else closeFlightSimHud(true);
+    return;
+  }
+  if (cmd.action === "flightAlt") {
+    if (cmd.unit) setFlightAltUnit(cmd.unit);
+    if (!state.flightHudOpen) {
+      openFlightSimHud({ autoPlay: true, altMeters: cmd.altMeters, pitch: state.flightPitch ?? 28 });
+    } else {
+      globe3D.setAltitudeMeters(cmd.altMeters, { duration: 520 });
+      updateFlightHudReadouts({ altMeters: cmd.altMeters });
+      syncFlightAltInput(cmd.altMeters, true);
+    }
+    showToast(`✈️ Đã chỉnh độ cao bay: ${formatFlightAlt(cmd.altMeters, cmd.unit || state.flightAltUnit)}`, 2600);
     return;
   }
   if (cmd.action === "streetview") {
@@ -4834,24 +4907,41 @@ function bindEvents() {
   document.querySelectorAll("[data-fl-alt]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const alt = Number(btn.dataset.flAlt);
+      setFlightAltUnit(alt >= 1000 ? "km" : "m");
       globe3D.setAltitudeMeters(alt, { duration: 550 });
       updateFlightHudReadouts({ altMeters: alt });
+      syncFlightAltInput(alt, true);
     });
+  });
+  document.querySelectorAll("[data-fl-unit]").forEach((btn) => {
+    btn.addEventListener("click", () => setFlightAltUnit(btn.dataset.flUnit));
+  });
+  el.btnFlAltApply?.addEventListener("click", applyFlightAltFromInput);
+  el.flAltInput?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); applyFlightAltFromInput(); }
   });
   el.flAltSlider?.addEventListener("input", () => {
     const alt = logSliderToAlt(el.flAltSlider.value);
     globe3D.setAltitudeMeters(alt, { instant: true });
+    state.flightAltMeters = alt;
     if (el.flAltVal) el.flAltVal.textContent = formatFlightAlt(alt);
+    syncFlightAltInput(alt, true);
   });
   el.btnFlAltDown?.addEventListener("click", () => {
-    const next = Math.max(FLIGHT_ALT_MIN, Math.round((globe3D.getAltitudeMeters() || 350) * 0.65));
+    const step = state.flightAltUnit === "km" ? 250 : 50;
+    const cur = globe3D.getAltitudeMeters() || state.flightAltMeters || 350;
+    const next = Math.max(FLIGHT_ALT_MIN, Math.round(cur > 1000 ? cur * 0.72 : cur - step));
     globe3D.setAltitudeMeters(next, { duration: 380 });
     updateFlightHudReadouts({ altMeters: next });
+    syncFlightAltInput(next, true);
   });
   el.btnFlAltUp?.addEventListener("click", () => {
-    const next = Math.min(FLIGHT_ALT_MAX, Math.round((globe3D.getAltitudeMeters() || 350) * 1.55));
+    const step = state.flightAltUnit === "km" ? 500 : 100;
+    const cur = globe3D.getAltitudeMeters() || state.flightAltMeters || 350;
+    const next = Math.min(FLIGHT_ALT_MAX, Math.round(cur >= 1000 ? cur * 1.4 : cur + step));
     globe3D.setAltitudeMeters(next, { duration: 380 });
     updateFlightHudReadouts({ altMeters: next });
+    syncFlightAltInput(next, true);
   });
   document.querySelectorAll("[data-fl-pitch]").forEach((btn) => {
     btn.addEventListener("click", () => {
