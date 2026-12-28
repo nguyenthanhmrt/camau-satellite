@@ -39,15 +39,14 @@ export class Satellite3DController {
     this.callbacks = callbacks;
     this.map = null;
     this.active = false;
-    this.styleMode = "satellite"; // satellite | buildings
+    this.styleMode = "satellite";
     this.webglSupported = true;
     this.orbiting = false;
     this.orbitRaf = null;
     this.lastFrameTime = 0;
     this.markers = [];
-    this.cachedPlaces = [];
-    this.cachedActiveId = null;
-    this.cachedOnSelect = null;
+    this.poiMarkers = [];
+    this.crmMarkers = [];
   }
 
   ensureInit(center, zoom) {
@@ -83,7 +82,7 @@ export class Satellite3DController {
     }
   }
 
-  enter(center, zoom, places = [], activeId = null, onSelect = null) {
+  enter(center, zoom) {
     this.container.classList.remove("hidden");
     const ok = this.ensureInit(center, zoom);
     if (!ok) {
@@ -97,9 +96,6 @@ export class Satellite3DController {
       zoom: Math.max(8, zoom - 1),
       pitch: 56
     });
-    if (places.length) {
-      this.syncMarkers(places, activeId, onSelect);
-    }
     this.emitCamera();
     return true;
   }
@@ -134,13 +130,8 @@ export class Satellite3DController {
   }
 
   syncMarkers(places, activeId, onSelect) {
-    this.cachedPlaces = places;
-    this.cachedActiveId = activeId;
-    this.cachedOnSelect = onSelect;
-
     this.markers.forEach((m) => m.remove());
     this.markers = [];
-
     if (!this.map || !places.length) return;
 
     places.forEach((place) => {
@@ -154,11 +145,57 @@ export class Satellite3DController {
         ev.stopPropagation();
         if (onSelect) onSelect(place);
       });
-
       const marker = new window.maplibregl.Marker({ element: node, anchor: "center" })
         .setLngLat([place.lng, place.lat])
         .addTo(this.map);
       this.markers.push(marker);
+    });
+  }
+
+  syncPoiMarkers(pois, color, onSelect) {
+    this.poiMarkers.forEach((m) => m.remove());
+    this.poiMarkers = [];
+    if (!this.map || !pois.length) return;
+
+    pois.forEach((poi) => {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "poi-marker";
+      node.style.background = color;
+      node.textContent = poi.icon || "📍";
+      node.title = poi.name;
+      node.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (onSelect) onSelect(poi);
+      });
+      const marker = new window.maplibregl.Marker({ element: node, anchor: "center" })
+        .setLngLat([poi.lng, poi.lat])
+        .addTo(this.map);
+      this.poiMarkers.push(marker);
+    });
+  }
+
+  syncCustomerMarkers(customers, getLabelFn, onSelect) {
+    this.crmMarkers.forEach((m) => m.remove());
+    this.crmMarkers = [];
+    if (!this.map || !customers.length) return;
+
+    customers.forEach((cust) => {
+      const lbl = getLabelFn(cust.labelId);
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "crm-marker";
+      node.style.borderColor = lbl.color;
+      node.innerHTML = `<span class="crm-dot" style="background:${lbl.color}"></span><span class="crm-tag-txt">${cust.name.slice(0, 14)}</span>`;
+      node.title = `${cust.name} (${lbl.name})`;
+      node.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (onSelect) onSelect(cust);
+      });
+      const marker = new window.maplibregl.Marker({ element: node, anchor: "bottom" })
+        .setLngLat([cust.lng, cust.lat])
+        .addTo(this.map);
+      this.crmMarkers.push(marker);
     });
   }
 
@@ -169,32 +206,36 @@ export class Satellite3DController {
     });
   }
 
-  flyTo(lat, lng, leafletZoom) {
+  flyTo(lat, lng, leafletZoom, pitch = 58) {
     if (!this.map || !this.active) return;
     this.map.flyTo({
       center: [lng, lat],
       zoom: Math.max(9, (leafletZoom || 16) - 1),
-      pitch: 58,
-      duration: 1350,
+      pitch,
+      duration: 1300,
       essential: true
     });
   }
 
-  zoomIn() {
-    if (this.map) this.map.zoomIn({ duration: 280 });
+  flyToAndOrbit(lat, lng, leafletZoom = 18) {
+    if (!this.map || !this.active) return;
+    this.stopOrbit();
+    this.map.flyTo({
+      center: [lng, lat],
+      zoom: Math.max(15.2, leafletZoom - 1),
+      pitch: 62,
+      duration: 1350,
+      essential: true
+    });
+    this.map.once("moveend", () => {
+      if (this.active) this.startOrbit();
+    });
   }
 
-  zoomOut() {
-    if (this.map) this.map.zoomOut({ duration: 280 });
-  }
-
-  setPitch(deg) {
-    if (this.map) this.map.setPitch(deg);
-  }
-
-  resetNorth() {
-    if (this.map) this.map.easeTo({ bearing: 0, duration: 500 });
-  }
+  zoomIn() { if (this.map) this.map.zoomIn({ duration: 280 }); }
+  zoomOut() { if (this.map) this.map.zoomOut({ duration: 280 }); }
+  setPitch(deg) { if (this.map) this.map.setPitch(deg); }
+  resetNorth() { if (this.map) this.map.easeTo({ bearing: 0, duration: 500 }); }
 
   getCenter() {
     if (!this.map) return null;
@@ -215,7 +256,7 @@ export class Satellite3DController {
       if (!this.orbiting || !this.map) return;
       const dt = Math.min(0.1, (now - this.lastFrameTime) / 1000);
       this.lastFrameTime = now;
-      const nextBearing = (this.map.getBearing() + dt * 14) % 360;
+      const nextBearing = (this.map.getBearing() + dt * 15) % 360;
       this.map.setBearing(nextBearing);
       this.orbitRaf = requestAnimationFrame(tick);
     };

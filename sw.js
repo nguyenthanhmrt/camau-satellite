@@ -1,10 +1,11 @@
-const CACHE_NAME = "camau-sat-v3";
+const CACHE_NAME = "camau-sat-v4";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./css/style.css",
   "./js/data.js",
   "./js/globe3d.js",
+  "./js/crm.js",
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
@@ -29,8 +30,6 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-
-  // Chỉ cache tài nguyên cùng origin (không cache tile ảnh vệ tinh / API động)
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(

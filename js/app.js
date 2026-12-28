@@ -14,12 +14,28 @@ import {
   windDirectionText
 } from "./data.js";
 import { Satellite3DController } from "./globe3d.js";
+import {
+  CRM_LABELS,
+  buildCustomersCsv,
+  buildCustomersKml,
+  buildMultiStopGoogleMapsUrl,
+  getCrmLabel,
+  normalizeGoogleSheetCsvUrl,
+  normalizePhoneForZalo,
+  parseCsvCustomers,
+  parseGeoJsonOrTakeout,
+  parseGoogleMapsInput,
+  parseKmlCustomers,
+  sortNearestRoute
+} from "./crm.js";
 
 const STORAGE_KEYS = {
-  basemap: "camau_sat_basemap_v3",
-  filter: "camau_sat_filter_v3",
+  basemap: "camau_sat_basemap_v4",
+  filter: "camau_sat_filter_v4",
   pins: "camau_sat_pins_v1",
-  shapes: "camau_sat_shapes_v3"
+  shapes: "camau_sat_shapes_v3",
+  customers: "camau_sat_customers_v4",
+  sheetUrl: "camau_sat_sheet_url_v4"
 };
 
 const state = {
@@ -28,6 +44,7 @@ const state = {
   filterId: localStorage.getItem(STORAGE_KEYS.filter) || "normal",
   categoryId: "all",
   showMarkers: true,
+  showCustomers: true,
   showCrosshair: true,
   showCorridors: false,
   activeLandmarkId: "overview",
@@ -53,8 +70,14 @@ const state = {
   radarTimer: null,
   poiActive: false,
   poiCategoryId: null,
+  poiItems: [],
+  poiColor: "#38bdf8",
+  crmFilterLabel: "all",
+  crmEditingId: null,
+  crmFormLatLng: null,
   userPins: loadJsonArray(STORAGE_KEYS.pins),
-  savedShapes: loadJsonArray(STORAGE_KEYS.shapes)
+  savedShapes: loadJsonArray(STORAGE_KEYS.shapes),
+  customers: loadJsonArray(STORAGE_KEYS.customers)
 };
 
 const el = {
@@ -79,6 +102,39 @@ const el = {
   btn3D: document.getElementById("btn3D"),
   btnSearch: document.getElementById("btnSearch"),
   btnLayers: document.getElementById("btnLayers"),
+  btnCrm: document.getElementById("btnCrm"),
+  crmCountBadge: document.getElementById("crmCountBadge"),
+  crmPanel: document.getElementById("crmPanel"),
+  btnCloseCrm: document.getElementById("btnCloseCrm"),
+  crmTabCount: document.getElementById("crmTabCount"),
+  crmListPane: document.getElementById("crmListPane"),
+  crmFormPane: document.getElementById("crmFormPane"),
+  crmImportPane: document.getElementById("crmImportPane"),
+  crmSearchInput: document.getElementById("crmSearchInput"),
+  crmLabelFilterRow: document.getElementById("crmLabelFilterRow"),
+  btnCrmRoute: document.getElementById("btnCrmRoute"),
+  btnCrmRouteGmaps: document.getElementById("btnCrmRouteGmaps"),
+  btnCrmClearRoute: document.getElementById("btnCrmClearRoute"),
+  crmList: document.getElementById("crmList"),
+  crmGmapInput: document.getElementById("crmGmapInput"),
+  btnParseGmap: document.getElementById("btnParseGmap"),
+  crmCoordPreview: document.getElementById("crmCoordPreview"),
+  btnUseCenterForCrm: document.getElementById("btnUseCenterForCrm"),
+  crmName: document.getElementById("crmName"),
+  crmPhone: document.getElementById("crmPhone"),
+  crmLabelSelect: document.getElementById("crmLabelSelect"),
+  crmAddress: document.getElementById("crmAddress"),
+  crmNextVisit: document.getElementById("crmNextVisit"),
+  crmNote: document.getElementById("crmNote"),
+  btnResetCustomerForm: document.getElementById("btnResetCustomerForm"),
+  btnSaveCustomer: document.getElementById("btnSaveCustomer"),
+  crmFileInput: document.getElementById("crmFileInput"),
+  btnPickCrmFile: document.getElementById("btnPickCrmFile"),
+  crmSheetUrlInput: document.getElementById("crmSheetUrlInput"),
+  btnSyncSheet: document.getElementById("btnSyncSheet"),
+  btnExportCrmKml: document.getElementById("btnExportCrmKml"),
+  btnExportCrmCsv: document.getElementById("btnExportCrmCsv"),
+  btnExportCrmGeo: document.getElementById("btnExportCrmGeo"),
   btnRadar: document.getElementById("btnRadar"),
   btnPoi: document.getElementById("btnPoi"),
   btnSwipe: document.getElementById("btnSwipe"),
@@ -128,6 +184,7 @@ const el = {
   basemapGrid: document.getElementById("basemapGrid"),
   filterGrid: document.getElementById("filterGrid"),
   chkMarkers: document.getElementById("chkMarkers"),
+  chkCustomers: document.getElementById("chkCustomers"),
   chkCrosshair: document.getElementById("chkCrosshair"),
   chkCorridors: document.getElementById("chkCorridors"),
   btnZoomIn: document.getElementById("btnZoomIn"),
@@ -144,12 +201,18 @@ const el = {
   detailTag: document.getElementById("detailTag"),
   detailTitle: document.getElementById("detailTitle"),
   detailDesc: document.getElementById("detailDesc"),
+  detailCrmActions: document.getElementById("detailCrmActions"),
+  btnDetailCall: document.getElementById("btnDetailCall"),
+  btnDetailZalo: document.getElementById("btnDetailZalo"),
+  btnDetailEditCrm: document.getElementById("btnDetailEditCrm"),
+  btnDetailDeleteCrm: document.getElementById("btnDetailDeleteCrm"),
   detailCoords: document.getElementById("detailCoords"),
   btnCloseDetail: document.getElementById("btnCloseDetail"),
   btnCopyDetailCoord: document.getElementById("btnCopyDetailCoord"),
+  btnDetailFly3D: document.getElementById("btnDetailFly3D"),
+  btnDetailStreetView: document.getElementById("btnDetailStreetView"),
   btnDetailDirections: document.getElementById("btnDetailDirections"),
   btnDetailShare: document.getElementById("btnDetailShare"),
-  btnDetailZoom: document.getElementById("btnDetailZoom"),
   btnDetailNext: document.getElementById("btnDetailNext"),
   btnCopyCenterCoord: document.getElementById("btnCopyCenterCoord"),
   coordReadout: document.getElementById("coordReadout"),
@@ -169,6 +232,7 @@ const el = {
   savedShapesList: document.getElementById("savedShapesList"),
   pinCountLabel: document.getElementById("pinCountLabel"),
   shapeCountLabel: document.getElementById("shapeCountLabel"),
+  crmBackupCount: document.getElementById("crmBackupCount"),
   btnDownloadGeoJson: document.getElementById("btnDownloadGeoJson"),
   pinJsonArea: document.getElementById("pinJsonArea"),
   btnCopyJson: document.getElementById("btnCopyJson"),
@@ -187,6 +251,8 @@ let compareTileLayer = null;
 let radarTileLayer = null;
 let markerLayer;
 let poiLayer;
+let customerLayer;
+let crmRouteLayer;
 let corridorLayer;
 let measureLayer;
 let savedShapeLayer;
@@ -225,14 +291,10 @@ function loadJsonArray(key) {
 }
 
 function saveJson(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Bỏ qua nếu bộ nhớ đầy
-  }
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
 }
 
-function showToast(msg, duration = 2500) {
+function showToast(msg, duration = 2600) {
   el.toast.textContent = msg;
   el.toast.classList.remove("hidden");
   clearTimeout(toastTimer);
@@ -246,9 +308,7 @@ async function copyText(text, successMsg = "Đã sao chép!") {
       showToast(successMsg);
       return;
     }
-  } catch {
-    // Fallback
-  }
+  } catch {}
   const ta = document.createElement("textarea");
   ta.value = text;
   ta.style.position = "fixed";
@@ -262,6 +322,27 @@ async function copyText(text, successMsg = "Đã sao chép!") {
     showToast("Không thể sao chép tự động");
   }
   document.body.removeChild(ta);
+}
+
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDistance(m) {
+  return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
+}
+
+function formatArea(sqM) {
+  if (sqM >= 1_000_000) return `${(sqM / 1_000_000).toFixed(2)} km² (${(sqM / 10000).toFixed(1)} ha)`;
+  if (sqM >= 10_000) return `${(sqM / 10000).toFixed(2)} ha (${Math.round(sqM).toLocaleString("vi-VN")} m²)`;
+  return `${Math.round(sqM).toLocaleString("vi-VN")} m²`;
 }
 
 function getCurrentCenter() {
@@ -278,7 +359,19 @@ function getCurrentZoom() {
   return map.getZoom();
 }
 
-/* ---------- KHỞI TẠO BẢN ĐỒ & DEEP LINK ---------- */
+function triggerFileDownload(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ---------- KHỞI TẠO ---------- */
 function initMap() {
   map = L.map("map", {
     center: CAMAU_OVERVIEW.center,
@@ -291,12 +384,13 @@ function initMap() {
 
   map.createPane("comparePane");
   map.getPane("comparePane").style.zIndex = 240;
-
   map.createPane("radarPane");
   map.getPane("radarPane").style.zIndex = 280;
 
   markerLayer = L.layerGroup().addTo(map);
   poiLayer = L.layerGroup().addTo(map);
+  customerLayer = L.layerGroup().addTo(map);
+  crmRouteLayer = L.layerGroup().addTo(map);
   corridorLayer = L.layerGroup();
   savedShapeLayer = L.layerGroup().addTo(map);
   measureLayer = L.layerGroup().addTo(map);
@@ -316,9 +410,7 @@ function initMap() {
   });
 
   map.on("click", handleMapClick);
-  map.on("dragstart", () => {
-    if (state.tourActive) stopTour(true);
-  });
+  map.on("dragstart", () => { if (state.tourActive) stopTour(true); });
 
   const c = map.getCenter();
   renderTelemetry(c.lat, c.lng, map.getZoom());
@@ -328,12 +420,389 @@ function initMap() {
   renderFilterOptions();
   renderSwipeSelect();
   renderPoiCategories();
+  initCrmUI();
+  renderCustomers();
   renderSavedShapesOnMap();
   fetchCaMauWeather();
   applyDeepLinkFromUrl();
   registerPwa();
 }
 
+/* ---------- QUẢN LÝ KHÁCH HÀNG (MINI CRM MAP) ---------- */
+function initCrmUI() {
+  el.crmLabelSelect.innerHTML = "";
+  CRM_LABELS.forEach((lbl) => {
+    const opt = document.createElement("option");
+    opt.value = lbl.id;
+    opt.textContent = `${lbl.icon} ${lbl.name}`;
+    el.crmLabelSelect.appendChild(opt);
+  });
+  el.crmSheetUrlInput.value = localStorage.getItem(STORAGE_KEYS.sheetUrl) || "";
+  renderCrmFilters();
+}
+
+function renderCrmFilters() {
+  el.crmLabelFilterRow.innerHTML = "";
+  const allBtn = document.createElement("button");
+  allBtn.type = "button";
+  allBtn.className = `cat-pill ${state.crmFilterLabel === "all" ? "active" : ""}`;
+  allBtn.textContent = `Tất cả (${state.customers.length})`;
+  allBtn.addEventListener("click", () => {
+    state.crmFilterLabel = "all";
+    renderCrmFilters();
+    renderCustomers();
+  });
+  el.crmLabelFilterRow.appendChild(allBtn);
+
+  CRM_LABELS.forEach((lbl) => {
+    const count = state.customers.filter((c) => c.labelId === lbl.id).length;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `cat-pill ${state.crmFilterLabel === lbl.id ? "active" : ""}`;
+    btn.textContent = `${lbl.icon} ${lbl.short} (${count})`;
+    btn.addEventListener("click", () => {
+      state.crmFilterLabel = lbl.id;
+      renderCrmFilters();
+      renderCustomers();
+    });
+    el.crmLabelFilterRow.appendChild(btn);
+  });
+}
+
+function getFilteredCustomers() {
+  const q = el.crmSearchInput.value.trim().toLowerCase();
+  return state.customers.filter((c) => {
+    const matchLabel = state.crmFilterLabel === "all" || c.labelId === state.crmFilterLabel;
+    const matchText =
+      !q ||
+      c.name.toLowerCase().includes(q) ||
+      (c.phone || "").toLowerCase().includes(q) ||
+      (c.address || "").toLowerCase().includes(q) ||
+      (c.note || "").toLowerCase().includes(q);
+    return matchLabel && matchText;
+  });
+}
+
+function customerToPlace(cust) {
+  const lbl = getCrmLabel(cust.labelId);
+  const parts = [];
+  if (cust.phone) parts.push(`SĐT: ${cust.phone}`);
+  if (cust.address) parts.push(`Địa chỉ: ${cust.address}`);
+  if (cust.nextVisit) parts.push(`Hẹn ghé: ${cust.nextVisit}`);
+  if (cust.note) parts.push(`Ghi chú: ${cust.note}`);
+  return {
+    id: cust.id,
+    icon: lbl.icon,
+    name: cust.name,
+    tag: `KHÁCH HÀNG · ${lbl.name.toUpperCase()}`,
+    lat: cust.lat,
+    lng: cust.lng,
+    zoom: 18,
+    closeZoom: 19,
+    desc: parts.join(" · ") || "Khách hàng đã gắn nhãn trên bản đồ vệ tinh TP. Cà Mau.",
+    isCustomer: true,
+    customerData: cust
+  };
+}
+
+function renderCustomers() {
+  el.crmCountBadge.textContent = String(state.customers.length);
+  el.crmTabCount.textContent = String(state.customers.length);
+  renderCrmFilters();
+
+  const filtered = getFilteredCustomers();
+  const center = getCurrentCenter();
+
+  // 1. Vẽ marker 2D
+  customerLayer.clearLayers();
+  if (state.showCustomers) {
+    filtered.forEach((cust) => {
+      const lbl = getCrmLabel(cust.labelId);
+      const icon = L.divIcon({
+        className: "",
+        html: `<div class="crm-marker" style="border-color:${lbl.color}"><span class="crm-dot" style="background:${lbl.color}"></span><span>${cust.name.slice(0, 14)}</span></div>`,
+        iconSize: [110, 24],
+        iconAnchor: [55, 24]
+      });
+      const m = L.marker([cust.lat, cust.lng], { icon }).addTo(customerLayer);
+      m.on("click", () => focusPlace(customerToPlace(cust), true));
+    });
+  }
+
+  // 2. Đồng bộ marker 3D nếu đang mở 3D
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.syncCustomerMarkers(state.showCustomers ? filtered : [], getCrmLabel, (cust) => {
+      focusPlace(customerToPlace(cust), true);
+    });
+  }
+
+  // 3. Render danh sách trong crmPanel
+  el.crmList.innerHTML = "";
+  if (!filtered.length) {
+    el.crmList.innerHTML = `<p class="backup-hint">${
+      state.customers.length
+        ? "Không có khách hàng nào khớp bộ lọc."
+        : 'Chưa có khách hàng nào. Bấm "+ Thêm / Sửa" để chấm trực tiếp hoặc "Google Maps / Xuất" để nhập file KML / CSV / Google Sheets.'
+    }</p>`;
+    return;
+  }
+
+  const withDist = filtered
+    .map((c) => ({ c, dist: haversineMeters(center.lat, center.lng, c.lat, c.lng) }))
+    .sort((a, b) => a.dist - b.dist);
+
+  withDist.forEach(({ c, dist }) => {
+    const lbl = getCrmLabel(c.labelId);
+    const row = document.createElement("div");
+    row.className = "crm-item";
+    const subParts = [c.phone, c.nextVisit ? `Hẹn ${c.nextVisit}` : "", `Cách ${formatDistance(dist)}`].filter(Boolean);
+
+    row.innerHTML = `
+      <button type="button" class="crm-item-main">
+        <strong><span>${lbl.icon}</span> ${c.name}</strong>
+        <span>${subParts.join(" · ")}</span>
+      </button>
+      <div class="crm-item-btns">
+        <button type="button" class="ghost-icon sm" data-act="3d" title="Bay 3D tới khách">🛸</button>
+        <button type="button" class="ghost-icon sm" data-act="edit" title="Sửa thông tin">✏️</button>
+      </div>
+    `;
+    row.querySelector(".crm-item-main").addEventListener("click", () => {
+      closePanels();
+      focusPlace(customerToPlace(c), true);
+    });
+    row.querySelector('[data-act="3d"]').addEventListener("click", () => {
+      closePanels();
+      fly3DToPlace(customerToPlace(c));
+    });
+    row.querySelector('[data-act="edit"]').addEventListener("click", () => {
+      openEditCustomerForm(c);
+    });
+    el.crmList.appendChild(row);
+  });
+}
+
+function switchCrmTab(tab) {
+  document.querySelectorAll("[data-crm-tab]").forEach((b) => b.classList.toggle("active", b.dataset.crmTab === tab));
+  el.crmListPane.classList.toggle("hidden", tab !== "list");
+  el.crmFormPane.classList.toggle("hidden", tab !== "form");
+  el.crmImportPane.classList.toggle("hidden", tab !== "import");
+  if (tab === "form" && !state.crmFormLatLng) {
+    setCrmFormCoords(getCurrentCenter());
+  }
+}
+
+function setCrmFormCoords(coords) {
+  state.crmFormLatLng = { lat: coords.lat, lng: coords.lng };
+  el.crmCoordPreview.textContent = `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`;
+}
+
+function resetCustomerForm() {
+  state.crmEditingId = null;
+  el.crmGmapInput.value = "";
+  el.crmName.value = "";
+  el.crmPhone.value = "";
+  el.crmLabelSelect.value = "new";
+  el.crmAddress.value = "";
+  el.crmNextVisit.value = "";
+  el.crmNote.value = "";
+  el.btnSaveCustomer.textContent = "Lưu khách hàng";
+  setCrmFormCoords(getCurrentCenter());
+}
+
+function openEditCustomerForm(cust) {
+  state.crmEditingId = cust.id;
+  el.crmGmapInput.value = "";
+  el.crmName.value = cust.name;
+  el.crmPhone.value = cust.phone || "";
+  el.crmLabelSelect.value = cust.labelId || "new";
+  el.crmAddress.value = cust.address || "";
+  el.crmNextVisit.value = cust.nextVisit || "";
+  el.crmNote.value = cust.note || "";
+  el.btnSaveCustomer.textContent = "Cập nhật khách";
+  setCrmFormCoords({ lat: cust.lat, lng: cust.lng });
+
+  closePanels();
+  el.crmPanel.classList.remove("hidden");
+  el.btnCrm.classList.add("active");
+  switchCrmTab("form");
+}
+
+function saveCustomerFromForm() {
+  const name = el.crmName.value.trim();
+  if (!name) {
+    showToast("Vui lòng nhập tên khách hàng");
+    el.crmName.focus();
+    return;
+  }
+  if (!state.crmFormLatLng) setCrmFormCoords(getCurrentCenter());
+
+  const payload = {
+    id: state.crmEditingId || `cust_${Date.now()}`,
+    name,
+    phone: el.crmPhone.value.trim(),
+    labelId: el.crmLabelSelect.value || "new",
+    address: el.crmAddress.value.trim(),
+    nextVisit: el.crmNextVisit.value,
+    note: el.crmNote.value.trim(),
+    lat: state.crmFormLatLng.lat,
+    lng: state.crmFormLatLng.lng,
+    createdAt: new Date().toISOString()
+  };
+
+  if (state.crmEditingId) {
+    state.customers = state.customers.map((c) => (c.id === state.crmEditingId ? payload : c));
+    showToast(`Đã cập nhật: ${name}`);
+  } else {
+    state.customers.unshift(payload);
+    showToast(`Đã thêm khách: ${name}`);
+  }
+
+  saveJson(STORAGE_KEYS.customers, state.customers);
+  resetCustomerForm();
+  renderCustomers();
+  closePanels();
+  focusPlace(customerToPlace(payload), true);
+}
+
+function deleteCustomer(id) {
+  state.customers = state.customers.filter((c) => c.id !== id);
+  saveJson(STORAGE_KEYS.customers, state.customers);
+  el.detailCard.classList.add("hidden");
+  renderCustomers();
+  showToast("Đã xóa khách hàng");
+}
+
+function mergeImportedCustomers(incoming) {
+  if (!incoming.length) {
+    showToast("Không tìm thấy bản ghi có tọa độ hợp lệ");
+    return;
+  }
+  let added = 0;
+  const existingKey = new Set(
+    state.customers.map((c) => `${c.name.toLowerCase()}|${c.lat.toFixed(4)}|${c.lng.toFixed(4)}`)
+  );
+  incoming.forEach((item) => {
+    const key = `${item.name.toLowerCase()}|${item.lat.toFixed(4)}|${item.lng.toFixed(4)}`;
+    if (!existingKey.has(key)) {
+      state.customers.unshift(item);
+      existingKey.add(key);
+      added++;
+    }
+  });
+  saveJson(STORAGE_KEYS.customers, state.customers);
+  renderCustomers();
+  switchCrmTab("list");
+
+  if (added > 0 && !state.is3D) {
+    const bounds = L.latLngBounds(incoming.map((c) => [c.lat, c.lng]));
+    if (bounds.isValid()) map.fitBounds(bounds.pad(0.2), { maxZoom: 16 });
+  }
+  showToast(`Đã nhập mới ${added}/${incoming.length} khách hàng!`, 3200);
+}
+
+async function handleCrmFileImport(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const ext = file.name.toLowerCase();
+    let parsed = [];
+    if (ext.endsWith(".kml") || text.trim().startsWith("<?xml") || text.includes("<kml")) {
+      parsed = parseKmlCustomers(text);
+    } else if (ext.endsWith(".json") || ext.endsWith(".geojson") || text.trim().startsWith("{") || text.trim().startsWith("[")) {
+      parsed = parseGeoJsonOrTakeout(text);
+    } else {
+      parsed = parseCsvCustomers(text);
+    }
+    mergeImportedCustomers(parsed);
+  } catch {
+    showToast("Không đọc được file — hãy kiểm tra định dạng KML/CSV/JSON");
+  }
+}
+
+async function syncFromGoogleSheets() {
+  const rawUrl = el.crmSheetUrlInput.value.trim();
+  if (!rawUrl) {
+    showToast("Hãy dán link Google Sheets trước");
+    return;
+  }
+  localStorage.setItem(STORAGE_KEYS.sheetUrl, rawUrl);
+  const csvUrl = normalizeGoogleSheetCsvUrl(rawUrl);
+  showToast("Đang tải dữ liệu từ Google Sheets…");
+  try {
+    const res = await fetch(csvUrl);
+    if (!res.ok) throw new Error();
+    const text = await res.text();
+    const parsed = parseCsvCustomers(text);
+    mergeImportedCustomers(parsed);
+  } catch {
+    showToast("Không tải được Sheet (hãy bật Chia sẻ 'Bất kỳ ai có đường liên kết đều có thể xem')", 4000);
+  }
+}
+
+function drawCrmVisitRoute() {
+  const targets = getFilteredCustomers();
+  if (!targets.length) {
+    showToast("Chưa có khách hàng nào trong danh sách lọc để lập tuyến");
+    return;
+  }
+  if (state.is3D) toggle3D(false);
+
+  const origin = getCurrentCenter();
+  const ordered = sortNearestRoute(origin, targets);
+  crmRouteLayer.clearLayers();
+
+  const latlngs = [[origin.lat, origin.lng], ...ordered.map((c) => [c.lat, c.lng])];
+  L.polyline(latlngs, { color: "#f43f5e", weight: 3.5, dashArray: "8 6" }).addTo(crmRouteLayer);
+
+  let totalM = 0;
+  for (let i = 1; i < latlngs.length; i++) {
+    totalM += haversineMeters(latlngs[i - 1][0], latlngs[i - 1][1], latlngs[i][0], latlngs[i][1]);
+  }
+
+  ordered.forEach((c, idx) => {
+    L.marker([c.lat, c.lng], {
+      icon: L.divIcon({
+        className: "",
+        html: `<div class="route-num-dot">${idx + 1}</div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      })
+    })
+      .bindTooltip(`${idx + 1}. ${c.name}`, { direction: "top", offset: [0, -10], className: "corridor-label" })
+      .addTo(crmRouteLayer);
+  });
+
+  el.btnCrmRouteGmaps.href = buildMultiStopGoogleMapsUrl(origin, ordered);
+  el.btnCrmRouteGmaps.classList.remove("hidden");
+  el.btnCrmClearRoute.classList.remove("hidden");
+
+  map.fitBounds(L.latLngBounds(latlngs).pad(0.2), { maxZoom: 16 });
+  showToast(`Tuyến tối ưu ${ordered.length} khách · Tổng ~${formatDistance(totalM)}`, 3200);
+}
+
+function clearCrmRoute() {
+  crmRouteLayer.clearLayers();
+  el.btnCrmRouteGmaps.classList.add("hidden");
+  el.btnCrmClearRoute.classList.add("hidden");
+}
+
+/* ---------- BAY 3D QUANH ĐỊA DANH / NƠI GẦN ĐÂY ---------- */
+function fly3DToPlace(place) {
+  if (!place) return;
+  if (!state.is3D) {
+    toggle3D(true, true);
+  }
+  if (!state.cssTiltFallback) {
+    globe3D.flyToAndOrbit(place.lat, place.lng, Math.max(17, place.zoom || 17));
+    showToast(`Bay 3D xoay 360° quanh: ${place.name}`, 2800);
+  } else {
+    map.flyTo([place.lat, place.lng], Math.max(17, place.zoom || 17), { duration: 1.1 });
+  }
+  openDetailCard(place);
+}
+
+/* ---------- DEEP LINK & CHIA SẺ ---------- */
 function applyDeepLinkFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const lat = parseFloat(params.get("lat"));
@@ -341,7 +810,6 @@ function applyDeepLinkFromUrl() {
   const z = parseInt(params.get("z"), 10);
   const mode = params.get("mode");
   const label = params.get("label");
-
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
   const zoom = Number.isFinite(z) ? Math.min(20, Math.max(9, z)) : 16;
@@ -357,13 +825,10 @@ function applyDeepLinkFromUrl() {
     lng,
     zoom,
     closeZoom: 18,
-    desc: `Mở trực tiếp từ link chia sẻ · Tọa độ DMS: ${formatDMS(lat, lng)}.`
+    desc: `Mở từ link chia sẻ · Tọa độ DMS: ${formatDMS(lat, lng)}.`
   };
   openDetailCard(sharedPlace);
-
-  if (mode === "3d") {
-    setTimeout(() => toggle3D(true), 250);
-  }
+  if (mode === "3d") setTimeout(() => toggle3D(true), 250);
   showToast(`Đã mở vị trí: ${sharedPlace.name}`, 3000);
 }
 
@@ -372,7 +837,6 @@ async function shareLocation(place = null) {
   const lng = place ? place.lng : getCurrentCenter().lng;
   const z = place ? (place.zoom || 17) : getCurrentZoom();
   const label = place ? place.name : "TP. Cà Mau (Vệ tinh)";
-
   const base = window.location.href.split("?")[0].split("#")[0];
   const url = `${base}?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}&z=${z}&mode=${state.is3D ? "3d" : "2d"}&label=${encodeURIComponent(label)}`;
   const shareText = `${label} (${lat.toFixed(5)}, ${lng.toFixed(5)}) — Xem trên Cà Mau Satellite Pro`;
@@ -388,7 +852,7 @@ async function shareLocation(place = null) {
   await copyText(url, "Đã sao chép link chia sẻ đúng vị trí!");
 }
 
-/* ---------- PWA ĐĂNG KÝ & CÀI APP ---------- */
+/* ---------- PWA ---------- */
 function registerPwa() {
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -405,15 +869,14 @@ function registerPwa() {
   });
 }
 
-/* ---------- THỜI TIẾT 24H, UV & MẶT TRỜI ---------- */
+/* ---------- THỜI TIẾT 24H ---------- */
 async function fetchCaMauWeather() {
   try {
     const url =
       "https://api.open-meteo.com/v1/forecast?latitude=9.1768&longitude=105.1524" +
       "&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,weather_code,uv_index" +
       "&hourly=temperature_2m,precipitation_probability,weather_code" +
-      "&daily=sunrise,sunset,uv_index_max" +
-      "&forecast_days=2&timezone=Asia%2FBangkok";
+      "&daily=sunrise,sunset,uv_index_max&forecast_days=2&timezone=Asia%2FBangkok";
     const res = await fetch(url);
     if (!res.ok) throw new Error();
     const data = await res.json();
@@ -433,16 +896,15 @@ async function fetchCaMauWeather() {
     const uvVal = typeof cur.uv_index === "number" ? cur.uv_index : 0;
     el.wUv.textContent = `${uvVal.toFixed(1)} (${uvLevelText(uvVal)})`;
 
-    if (data.daily && data.daily.sunrise && data.daily.sunrise[0]) {
+    if (data.daily?.sunrise?.[0]) {
       el.wSunrise.textContent = `🌅 ${data.daily.sunrise[0].slice(11, 16)}`;
       el.wSunset.textContent = `🌇 ${data.daily.sunset[0].slice(11, 16)}`;
     }
 
-    if (data.hourly && Array.isArray(data.hourly.time)) {
+    if (data.hourly?.time) {
       const nowIsoHour = cur.time.slice(0, 13);
       let startIdx = data.hourly.time.findIndex((t) => t.startsWith(nowIsoHour));
       if (startIdx < 0) startIdx = 0;
-
       el.hourlyStrip.innerHTML = "";
       for (let i = startIdx; i < Math.min(startIdx + 24, data.hourly.time.length); i++) {
         const hh = data.hourly.time[i].slice(11, 16);
@@ -451,22 +913,16 @@ async function fetchCaMauWeather() {
         const hIcon = weatherEmoji(data.hourly.weather_code[i]);
         const card = document.createElement("div");
         card.className = "hour-card";
-        card.innerHTML = `
-          <span class="h-time">${i === startIdx ? "Hiện tại" : hh}</span>
-          <span class="h-icon">${hIcon}</span>
-          <span class="h-temp">${hTemp}°</span>
-          <span class="h-rain">💧${hRain}%</span>
-        `;
+        card.innerHTML = `<span class="h-time">${i === startIdx ? "Hiện tại" : hh}</span><span class="h-icon">${hIcon}</span><span class="h-temp">${hTemp}°</span><span class="h-rain">💧${hRain}%</span>`;
         el.hourlyStrip.appendChild(card);
       }
     }
-    return;
   } catch {
     el.weatherLine.textContent = "Vệ tinh HD · 9.18°N 105.15°E";
   }
 }
 
-/* ---------- QUÉT TIỆN ÍCH THẬT XUNG QUANH (OVERPASS OSM) ---------- */
+/* ---------- NƠI GẦN ĐÂY (HỖ TRỢ TRỰC TIẾP CẢ 2D & 3D) ---------- */
 function renderPoiCategories() {
   el.poiCategoryRow.innerHTML = "";
   POI_CATEGORIES.forEach((cat) => {
@@ -481,8 +937,6 @@ function renderPoiCategories() {
 
 function togglePoi(force) {
   const next = typeof force === "boolean" ? force : !state.poiActive;
-  if (next && state.is3D) toggle3D(false);
-
   state.poiActive = next;
   el.btnPoi.classList.toggle("active", next);
   el.poiBar.classList.toggle("hidden", !next);
@@ -494,7 +948,9 @@ function togglePoi(force) {
     if (state.measureActive) toggleMeasure(false);
   } else {
     poiLayer.clearLayers();
+    state.poiItems = [];
     state.poiCategoryId = null;
+    if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], "#38bdf8", null);
     el.poiResultStrip.classList.add("hidden");
     el.poiResultStrip.innerHTML = "";
     el.poiStatus.textContent = "Chọn loại tiện ích để quét quanh tâm";
@@ -504,13 +960,14 @@ function togglePoi(force) {
 
 async function scanPoiCategory(cat) {
   state.poiCategoryId = cat.id;
+  state.poiColor = cat.color;
   renderPoiCategories();
   poiLayer.clearLayers();
   el.poiResultStrip.classList.add("hidden");
 
-  const center = map.getCenter();
-  const radius = map.getZoom() <= 13 ? 3500 : 1800;
-  el.poiStatus.textContent = `Đang quét ${cat.label} trong bán kính ${(radius / 1000).toFixed(1)} km…`;
+  const center = getCurrentCenter();
+  const radius = getCurrentZoom() <= 13 ? 3500 : 1800;
+  el.poiStatus.textContent = `Đang quét ${cat.label} trong ${(radius / 1000).toFixed(1)} km…`;
 
   const query = `[out:json][timeout:12];(node${cat.filter}(around:${radius},${center.lat},${center.lng});way${cat.filter}(around:${radius},${center.lat},${center.lng}););out center 35;`;
   const endpoints = [
@@ -531,9 +988,7 @@ async function scanPoiCategory(cat) {
         elements = json.elements || [];
         break;
       }
-    } catch {
-      // Thử endpoint tiếp theo
-    }
+    } catch {}
   }
 
   if (!elements) {
@@ -544,13 +999,13 @@ async function scanPoiCategory(cat) {
 
   const items = elements
     .map((item, idx) => {
-      const lat = item.lat ?? (item.center && item.center.lat);
-      const lng = item.lon ?? (item.center && item.center.lon);
+      const lat = item.lat ?? item.center?.lat;
+      const lng = item.lon ?? item.center?.lon;
       if (typeof lat !== "number" || typeof lng !== "number") return null;
       const tags = item.tags || {};
       const name = tags.name || tags["name:vi"] || tags.brand || `${cat.label} #${idx + 1}`;
       const addr = [tags["addr:housenumber"], tags["addr:street"], tags["addr:suburb"]].filter(Boolean).join(" ");
-      const dist = map.distance(center, [lat, lng]);
+      const dist = haversineMeters(center.lat, center.lng, lat, lng);
       return {
         id: `poi_${item.id}`,
         icon: cat.icon,
@@ -561,15 +1016,18 @@ async function scanPoiCategory(cat) {
         zoom: 18,
         closeZoom: 19,
         dist,
-        desc: addr ? `Địa chỉ: ${addr}. Khoảng cách từ tâm hiện tại: ${formatDistance(dist)}.` : `Dữ liệu thực tế OpenStreetMap · Cách tâm màn hình ${formatDistance(dist)}.`
+        desc: addr ? `Địa chỉ: ${addr}. Cách tâm màn hình ${formatDistance(dist)}.` : `Dữ liệu OpenStreetMap · Cách tâm màn hình ${formatDistance(dist)}.`
       };
     })
     .filter(Boolean)
     .sort((a, b) => a.dist - b.dist)
     .slice(0, 24);
 
+  state.poiItems = items;
+
   if (!items.length) {
     el.poiStatus.textContent = `Không thấy ${cat.label} trong ${(radius / 1000).toFixed(1)} km quanh tâm`;
+    if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], cat.color, null);
     return;
   }
 
@@ -594,20 +1052,20 @@ async function scanPoiCategory(cat) {
     card.addEventListener("click", () => focusPlace(poi, true));
     el.poiResultStrip.appendChild(card);
   });
+
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.syncPoiMarkers(items, cat.color, (poi) => focusPlace(poi, true));
+  }
 }
 
-/* ---------- NGUỒN ẢNH & QUANG PHỔ ---------- */
+/* ---------- NGUỒN ẢNH, QUANG PHỔ & KÉO RÈM ---------- */
 function applyBasemap(id, notify = true) {
   const cfg = BASEMAPS.find((b) => b.id === id) || BASEMAPS[0];
   state.basemapId = cfg.id;
   localStorage.setItem(STORAGE_KEYS.basemap, cfg.id);
 
   if (activeTileLayer) map.removeLayer(activeTileLayer);
-  activeTileLayer = L.tileLayer(cfg.url, {
-    maxZoom: cfg.maxZoom,
-    attribution: cfg.attribution,
-    keepBuffer: 4
-  }).addTo(map);
+  activeTileLayer = L.tileLayer(cfg.url, { maxZoom: cfg.maxZoom, attribution: cfg.attribution, keepBuffer: 4 }).addTo(map);
 
   el.swipeLeftLabel.textContent = `Trái: ${cfg.name}`;
   if (state.compareBasemapId === cfg.id) {
@@ -616,7 +1074,6 @@ function applyBasemap(id, notify = true) {
     renderSwipeSelect();
     if (state.swipeActive) mountCompareLayer();
   }
-
   renderBasemapOptions();
   if (notify) showToast(`Nguồn ảnh: ${cfg.name}`);
 }
@@ -627,15 +1084,9 @@ function applyFilter(id, notify = true) {
   localStorage.setItem(STORAGE_KEYS.filter, cfg.id);
 
   SPECTRUM_FILTERS.forEach((f) => {
-    if (f.className) {
-      el.map.classList.remove(f.className);
-      el.map3d.classList.remove(f.className);
-    }
+    if (f.className) { el.map.classList.remove(f.className); el.map3d.classList.remove(f.className); }
   });
-  if (cfg.className) {
-    el.map.classList.add(cfg.className);
-    el.map3d.classList.add(cfg.className);
-  }
+  if (cfg.className) { el.map.classList.add(cfg.className); el.map3d.classList.add(cfg.className); }
   renderFilterOptions();
   if (notify) showToast(`Quang phổ: ${cfg.label}`);
 }
@@ -664,7 +1115,6 @@ function renderFilterOptions() {
   });
 }
 
-/* ---------- KÉO RÈM SO SÁNH ---------- */
 function renderSwipeSelect() {
   el.swipeRightSelect.innerHTML = "";
   BASEMAPS.forEach((b) => {
@@ -679,11 +1129,7 @@ function renderSwipeSelect() {
 function mountCompareLayer() {
   if (compareTileLayer) map.removeLayer(compareTileLayer);
   const cfg = BASEMAPS.find((b) => b.id === state.compareBasemapId) || BASEMAPS[2];
-  compareTileLayer = L.tileLayer(cfg.url, {
-    pane: "comparePane",
-    maxZoom: cfg.maxZoom,
-    keepBuffer: 3
-  }).addTo(map);
+  compareTileLayer = L.tileLayer(cfg.url, { pane: "comparePane", maxZoom: cfg.maxZoom, keepBuffer: 3 }).addTo(map);
   compareTileLayer.on("load", updateSwipeClip);
   requestAnimationFrame(updateSwipeClip);
 }
@@ -726,20 +1172,11 @@ function initSwipeDragging() {
   let dragging = false;
   const moveToClientX = (clientX) => {
     const rect = el.app.getBoundingClientRect();
-    const ratio = (clientX - rect.left) / rect.width;
-    state.swipeRatio = Math.min(0.92, Math.max(0.08, ratio));
+    state.swipeRatio = Math.min(0.92, Math.max(0.08, (clientX - rect.left) / rect.width));
     updateSwipeClip();
   };
-
-  el.swipeHandle.addEventListener("pointerdown", (ev) => {
-    dragging = true;
-    el.swipeHandle.setPointerCapture(ev.pointerId);
-    moveToClientX(ev.clientX);
-  });
-  el.swipeHandle.addEventListener("pointermove", (ev) => {
-    if (!dragging) return;
-    moveToClientX(ev.clientX);
-  });
+  el.swipeHandle.addEventListener("pointerdown", (ev) => { dragging = true; el.swipeHandle.setPointerCapture(ev.pointerId); moveToClientX(ev.clientX); });
+  el.swipeHandle.addEventListener("pointermove", (ev) => { if (dragging) moveToClientX(ev.clientX); });
   const endDrag = () => { dragging = false; };
   el.swipeHandle.addEventListener("pointerup", endDrag);
   el.swipeHandle.addEventListener("pointercancel", endDrag);
@@ -749,7 +1186,7 @@ function initSwipeDragging() {
   });
 }
 
-/* ---------- ĐO KHOẢNG CÁCH, DIỆN TÍCH, BÁN KÍNH & LƯU VÙNG ĐO ---------- */
+/* ---------- ĐO ĐẠC, VÙNG LƯU & GEOJSON ---------- */
 function toggleMeasure(force) {
   const next = typeof force === "boolean" ? force : !state.measureActive;
   if (next && state.is3D) toggle3D(false);
@@ -774,30 +1211,18 @@ function toggleMeasure(force) {
 
 function setMeasureMode(mode) {
   state.measureMode = mode;
-  document.querySelectorAll("#measureBar .seg-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.mode === mode);
-  });
-
+  document.querySelectorAll("#measureBar .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
   const isRadius = mode === "radius";
   el.measureLinearPane.classList.toggle("hidden", isRadius);
   el.measureRadiusPane.classList.toggle("hidden", !isRadius);
-
-  if (isRadius) {
-    clearMeasurePoints();
-    drawRadiusAt(state.radiusCenter || map.getCenter());
-  } else {
-    clearRadiusRings();
-    redrawMeasure();
-  }
+  if (isRadius) { clearMeasurePoints(); drawRadiusAt(state.radiusCenter || map.getCenter()); }
+  else { clearRadiusRings(); redrawMeasure(); }
 }
 
 function handleMapClick(ev) {
   if (!state.measureActive) return;
   if (state.measureMode === "radius") drawRadiusAt(ev.latlng);
-  else {
-    state.measurePoints.push(ev.latlng);
-    redrawMeasure();
-  }
+  else { state.measurePoints.push(ev.latlng); redrawMeasure(); }
 }
 
 function computeGeodesicArea(pts) {
@@ -811,16 +1236,6 @@ function computeGeodesicArea(pts) {
     total += (p2.lng - p1.lng) * rad * (2 + Math.sin(p1.lat * rad) + Math.sin(p2.lat * rad));
   }
   return Math.abs((total * R * R) / 2);
-}
-
-function formatDistance(m) {
-  return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
-}
-
-function formatArea(sqM) {
-  if (sqM >= 1_000_000) return `${(sqM / 1_000_000).toFixed(2)} km² (${(sqM / 10000).toFixed(1)} ha)`;
-  if (sqM >= 10_000) return `${(sqM / 10000).toFixed(2)} ha (${Math.round(sqM).toLocaleString("vi-VN")} m²)`;
-  return `${Math.round(sqM).toLocaleString("vi-VN")} m²`;
 }
 
 function getCurrentMeasureMetric() {
@@ -842,32 +1257,18 @@ function getCurrentMeasureMetric() {
 function redrawMeasure() {
   measureLayer.clearLayers();
   const pts = state.measurePoints;
-
   pts.forEach((pt) => {
-    L.marker(pt, {
-      interactive: false,
-      icon: L.divIcon({
-        className: "",
-        html: '<div class="measure-dot"></div>',
-        iconSize: [12, 12],
-        iconAnchor: [6, 6]
-      })
-    }).addTo(measureLayer);
+    L.marker(pt, { interactive: false, icon: L.divIcon({ className: "", html: '<div class="measure-dot"></div>', iconSize: [12, 12], iconAnchor: [6, 6] }) }).addTo(measureLayer);
   });
 
   if (state.measureMode === "distance") {
     if (pts.length >= 2) L.polyline(pts, { color: "#facc15", weight: 3, dashArray: "7 6" }).addTo(measureLayer);
     if (pts.length === 0) el.measureValue.textContent = "Chạm bản đồ thả điểm đo chiều dài";
     else if (pts.length === 1) el.measureValue.textContent = "Đã đặt 1 điểm · Chạm điểm tiếp theo";
-    else {
-      const m = getCurrentMeasureMetric();
-      el.measureValue.textContent = `${m.label} (${pts.length} điểm)`;
-    }
+    else el.measureValue.textContent = `${getCurrentMeasureMetric().label} (${pts.length} điểm)`;
   } else if (state.measureMode === "area") {
     if (pts.length === 2) L.polyline(pts, { color: "#38bdf8", weight: 2.5, dashArray: "5 5" }).addTo(measureLayer);
-    else if (pts.length >= 3) {
-      L.polygon(pts, { color: "#38bdf8", weight: 2.5, fillColor: "#38bdf8", fillOpacity: 0.24 }).addTo(measureLayer);
-    }
+    else if (pts.length >= 3) L.polygon(pts, { color: "#38bdf8", weight: 2.5, fillColor: "#38bdf8", fillOpacity: 0.24 }).addTo(measureLayer);
     if (pts.length < 3) el.measureValue.textContent = `Đã chấm ${pts.length}/3 điểm để tạo vùng đo diện tích`;
     else el.measureValue.textContent = `Diện tích: ${getCurrentMeasureMetric().label}`;
   }
@@ -918,12 +1319,7 @@ function renderSavedShapesOnMap() {
   state.savedShapes.forEach((sh) => {
     if (!Array.isArray(sh.coords) || sh.coords.length < 2) return;
     if (sh.type === "area" && sh.coords.length >= 3) {
-      L.polygon(sh.coords, {
-        color: "#34d399",
-        weight: 2,
-        fillColor: "#34d399",
-        fillOpacity: 0.18
-      })
+      L.polygon(sh.coords, { color: "#34d399", weight: 2, fillColor: "#34d399", fillOpacity: 0.18 })
         .bindTooltip(`${sh.name} (${sh.summary})`, { sticky: true, className: "corridor-label" })
         .addTo(savedShapeLayer);
     } else {
@@ -934,62 +1330,62 @@ function renderSavedShapesOnMap() {
   });
 }
 
-function buildGeoJsonCollection(includeActiveDraft = false) {
+function buildGeoJsonCollection(includeActiveDraft = false, customersOnly = false) {
   const features = [];
 
-  state.userPins.forEach((pin) => {
-    features.push({
-      type: "Feature",
-      properties: { name: pin.name, category: "pin", dms: formatDMS(pin.lat, pin.lng) },
-      geometry: { type: "Point", coordinates: [pin.lng, pin.lat] }
+  if (!customersOnly) {
+    state.userPins.forEach((pin) => {
+      features.push({
+        type: "Feature",
+        properties: { name: pin.name, category: "pin", dms: formatDMS(pin.lat, pin.lng) },
+        geometry: { type: "Point", coordinates: [pin.lng, pin.lat] }
+      });
     });
-  });
 
-  const pushShapeFeature = (name, type, summary, coordsLatLng) => {
-    if (type === "area" && coordsLatLng.length >= 3) {
-      const ring = coordsLatLng.map(([la, ln]) => [ln, la]);
-      ring.push(ring[0]);
-      features.push({
-        type: "Feature",
-        properties: { name, kind: "area", summary },
-        geometry: { type: "Polygon", coordinates: [ring] }
-      });
-    } else if (coordsLatLng.length >= 2) {
-      features.push({
-        type: "Feature",
-        properties: { name, kind: "distance", summary },
-        geometry: { type: "LineString", coordinates: coordsLatLng.map(([la, ln]) => [ln, la]) }
-      });
-    }
-  };
-
-  state.savedShapes.forEach((sh) => pushShapeFeature(sh.name, sh.type, sh.summary, sh.coords));
-
-  if (includeActiveDraft) {
-    const m = getCurrentMeasureMetric();
-    if (m.valid) {
-      pushShapeFeature("Đo hiện tại", m.type, m.label, state.measurePoints.map((p) => [p.lat, p.lng]));
+    const pushShape = (name, type, summary, coords) => {
+      if (type === "area" && coords.length >= 3) {
+        const ring = coords.map(([la, ln]) => [ln, la]);
+        ring.push(ring[0]);
+        features.push({ type: "Feature", properties: { name, kind: "area", summary }, geometry: { type: "Polygon", coordinates: [ring] } });
+      } else if (coords.length >= 2) {
+        features.push({ type: "Feature", properties: { name, kind: "distance", summary }, geometry: { type: "LineString", coordinates: coords.map(([la, ln]) => [ln, la]) } });
+      }
+    };
+    state.savedShapes.forEach((sh) => pushShape(sh.name, sh.type, sh.summary, sh.coords));
+    if (includeActiveDraft && getCurrentMeasureMetric().valid) {
+      const m = getCurrentMeasureMetric();
+      pushShape("Đo hiện tại", m.type, m.label, state.measurePoints.map((p) => [p.lat, p.lng]));
     }
   }
+
+  state.customers.forEach((c) => {
+    features.push({
+      type: "Feature",
+      properties: {
+        name: c.name,
+        category: "customer",
+        labelId: c.labelId,
+        label: getCrmLabel(c.labelId).name,
+        phone: c.phone,
+        address: c.address,
+        nextVisit: c.nextVisit,
+        note: c.note
+      },
+      geometry: { type: "Point", coordinates: [c.lng, c.lat] }
+    });
+  });
 
   return { type: "FeatureCollection", features };
 }
 
-function downloadGeoJson(includeActiveDraft = false) {
-  const fc = buildGeoJsonCollection(includeActiveDraft);
+function downloadGeoJson(includeActiveDraft = false, customersOnly = false) {
+  const fc = buildGeoJsonCollection(includeActiveDraft, customersOnly);
   if (!fc.features.length) {
-    showToast("Chưa có điểm ghim hoặc vùng đo nào để xuất");
+    showToast("Chưa có dữ liệu để xuất");
     return;
   }
-  const blob = new Blob([JSON.stringify(fc, null, 2)], { type: "application/geo+json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `camau-satellite-${new Date().toISOString().slice(0, 10)}.geojson`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const prefix = customersOnly ? "camau-khach-hang" : "camau-satellite";
+  triggerFileDownload(JSON.stringify(fc, null, 2), `${prefix}-${new Date().toISOString().slice(0, 10)}.geojson`, "application/geo+json;charset=utf-8");
   showToast(`Đã tải file .geojson (${fc.features.length} đối tượng)`);
 }
 
@@ -997,18 +1393,10 @@ function drawRadiusAt(latlng) {
   state.radiusCenter = latlng;
   radiusLayer.clearLayers();
   const radiusM = state.radiusKm * 1000;
-
   L.circle(latlng, { radius: radiusM, color: "#38bdf8", weight: 2, fillColor: "#38bdf8", fillOpacity: 0.14 }).addTo(radiusLayer);
-  if (state.radiusKm >= 3) {
-    L.circle(latlng, { radius: radiusM / 2, color: "#7dd3fc", weight: 1.2, dashArray: "5 6", fillOpacity: 0 }).addTo(radiusLayer);
-  }
-  L.marker(latlng, {
-    interactive: false,
-    icon: L.divIcon({ className: "", html: '<div class="measure-dot"></div>', iconSize: [12, 12], iconAnchor: [6, 6] })
-  }).addTo(radiusLayer);
-
-  const areaKm2 = (Math.PI * state.radiusKm * state.radiusKm).toFixed(1);
-  el.radiusValue.textContent = `Bán kính ${state.radiusKm} km · Diện tích vùng ${areaKm2} km²`;
+  if (state.radiusKm >= 3) L.circle(latlng, { radius: radiusM / 2, color: "#7dd3fc", weight: 1.2, dashArray: "5 6", fillOpacity: 0 }).addTo(radiusLayer);
+  L.marker(latlng, { interactive: false, icon: L.divIcon({ className: "", html: '<div class="measure-dot"></div>', iconSize: [12, 12], iconAnchor: [6, 6] }) }).addTo(radiusLayer);
+  el.radiusValue.textContent = `Bán kính ${state.radiusKm} km · Diện tích vùng ${(Math.PI * state.radiusKm * state.radiusKm).toFixed(1)} km²`;
 }
 
 function clearRadiusRings() {
@@ -1021,7 +1409,6 @@ function clearRadiusRings() {
 async function toggleRadar(force) {
   const next = typeof force === "boolean" ? force : !state.radarActive;
   if (next && state.is3D) toggle3D(false);
-
   state.radarActive = next;
   el.btnRadar.classList.toggle("active", next);
   el.radarBar.classList.toggle("hidden", !next);
@@ -1045,9 +1432,8 @@ async function loadRainViewer() {
     const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
     if (!res.ok) throw new Error();
     const data = await res.json();
-    const frames = [...((data.radar && data.radar.past) || []), ...((data.radar && data.radar.nowcast) || [])];
+    const frames = [...(data.radar?.past || []), ...(data.radar?.nowcast || [])];
     if (!frames.length) throw new Error();
-
     state.radarHost = data.host || "https://tilecache.rainviewer.com";
     state.radarFrames = frames;
     state.radarIndex = frames.length - 1;
@@ -1067,20 +1453,10 @@ function showRadarFrame(idx) {
   if (!frame || !state.radarActive) return;
   state.radarIndex = idx;
   el.radarSlider.value = String(idx);
-
   const d = new Date(frame.time * 1000);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  const isForecast = frame.time * 1000 > Date.now() + 60000;
-  el.radarTimeLabel.textContent = `${hh}:${mm} ${isForecast ? "(Dự báo)" : "(Thực tế)"}`;
-
+  el.radarTimeLabel.textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${frame.time * 1000 > Date.now() + 60000 ? "(Dự báo)" : "(Thực tế)"}`;
   if (radarTileLayer) map.removeLayer(radarTileLayer);
-  radarTileLayer = L.tileLayer(`${state.radarHost}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, {
-    pane: "radarPane",
-    opacity: 0.65,
-    maxNativeZoom: 7,
-    maxZoom: 20
-  }).addTo(map);
+  radarTileLayer = L.tileLayer(`${state.radarHost}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, { pane: "radarPane", opacity: 0.65, maxNativeZoom: 7, maxZoom: 20 }).addTo(map);
 }
 
 function startRadarPlayback() {
@@ -1097,8 +1473,8 @@ function stopRadarPlayback() {
   el.btnRadarPlay.textContent = "Phát lại";
 }
 
-/* ---------- CHẾ ĐỘ 3D (VỆ TINH 3D / KHỐI NHÀ 3D + MARKERS 3D) ---------- */
-function toggle3D(force) {
+/* ---------- CHẾ ĐỘ 3D ---------- */
+function toggle3D(force, silent = false) {
   const next = typeof force === "boolean" ? force : !state.is3D;
   if (next === state.is3D) return;
 
@@ -1107,29 +1483,27 @@ function toggle3D(force) {
     if (state.swipeActive) toggleSwipe(false);
     if (state.measureActive) toggleMeasure(false);
     if (state.radarActive) toggleRadar(false);
-    if (state.poiActive) togglePoi(false);
 
     const c = map.getCenter();
-    const ok = globe3D.enter(c, map.getZoom(), getAllPlaces(), state.activeLandmarkId, (place) => {
-      if (state.tourActive) stopTour(false);
-      focusPlace(place, true);
-    });
+    const ok = globe3D.enter(c, map.getZoom());
     state.is3D = true;
     el.btn3D.classList.add("active");
+    el.app.classList.add("mode-3d");
 
     if (ok) {
       state.cssTiltFallback = false;
-      globe3D.setMarkersVisible(state.showMarkers);
+      syncAll3DMarkers();
       el.controls3D.classList.remove("hidden");
-      showToast("Chế độ 3D · Đổi Vệ tinh 3D / Khối nhà 3D hoặc bật Orbit 360°");
+      if (!silent) showToast("Chế độ 3D · Đổi Vệ tinh 3D / Khối nhà 3D hoặc quét Nơi gần đây");
     } else {
       state.cssTiltFallback = true;
       el.map.classList.add("css-tilt-3d");
-      showToast("Chế độ 3D Nghiêng (tương thích thiết bị)");
+      if (!silent) showToast("Chế độ 3D Nghiêng (tương thích thiết bị)");
     }
   } else {
     state.is3D = false;
     el.btn3D.classList.remove("active");
+    el.app.classList.remove("mode-3d");
     el.controls3D.classList.add("hidden");
 
     if (state.cssTiltFallback) {
@@ -1142,33 +1516,38 @@ function toggle3D(force) {
         renderTelemetry(cam.lat, cam.lng, cam.zoom);
       }
     }
-    showToast("Đã trở về Vệ tinh 2D HD");
+    if (!silent) showToast("Đã trở về Vệ tinh 2D HD");
   }
+}
+
+function syncAll3DMarkers() {
+  if (!state.is3D || state.cssTiltFallback) return;
+  const places = state.categoryId === "all" ? getAllPlaces() : getFilteredPlaces();
+  globe3D.syncMarkers(places, state.activeLandmarkId, (place) => {
+    if (state.tourActive) stopTour(false);
+    focusPlace(place, true);
+  });
+  globe3D.setMarkersVisible(state.showMarkers);
+
+  if (state.poiItems.length) {
+    globe3D.syncPoiMarkers(state.poiItems, state.poiColor, (poi) => focusPlace(poi, true));
+  }
+  globe3D.syncCustomerMarkers(state.showCustomers ? getFilteredCustomers() : [], getCrmLabel, (cust) => {
+    focusPlace(customerToPlace(cust), true);
+  });
 }
 
 /* ---------- TUYẾN HUYẾT MẠCH & ĐỊA DANH ---------- */
 function buildCorridors() {
-  L.polygon(CAMAU_URBAN_RING, {
-    color: "#38bdf8",
-    weight: 1.8,
-    dashArray: "6 6",
-    fillColor: "#38bdf8",
-    fillOpacity: 0.06,
-    interactive: false
-  })
+  L.polygon(CAMAU_URBAN_RING, { color: "#38bdf8", weight: 1.8, dashArray: "6 6", fillColor: "#38bdf8", fillOpacity: 0.06, interactive: false })
     .bindTooltip("Vùng lõi nội ô TP. Cà Mau", { sticky: true, className: "corridor-label" })
     .addTo(corridorLayer);
 
   CAMAU_CORRIDORS.forEach((route) => {
-    const line = L.polyline(route.coords, {
-      color: route.color,
-      weight: route.weight,
-      opacity: 0.88,
-      dashArray: route.dashArray || undefined
-    }).addTo(corridorLayer);
-
+    L.polyline(route.coords, { color: route.color, weight: route.weight, opacity: 0.88, dashArray: route.dashArray || undefined })
+      .bindTooltip(route.name, { permanent: false, sticky: true, className: "corridor-label" })
+      .addTo(corridorLayer);
     const mid = route.coords[Math.floor(route.coords.length / 2)];
-    line.bindTooltip(route.name, { permanent: false, sticky: true, className: "corridor-label" });
     L.circleMarker(mid, { radius: 4, color: "#fff", weight: 1.5, fillColor: route.color, fillOpacity: 1 })
       .bindTooltip(route.name, { permanent: true, direction: "top", offset: [0, -5], className: "corridor-label" })
       .addTo(corridorLayer);
@@ -1205,9 +1584,7 @@ function renderCategories() {
   });
 }
 
-function getAllPlaces() {
-  return [...LANDMARKS, ...state.userPins];
-}
+function getAllPlaces() { return [...LANDMARKS, ...state.userPins]; }
 
 function getFilteredPlaces() {
   if (state.categoryId === "all") return getAllPlaces();
@@ -1221,8 +1598,7 @@ function renderLandmarks() {
   el.landmarkStrip.innerHTML = "";
 
   const list = getFilteredPlaces();
-
-  if (list.length === 0) {
+  if (!list.length) {
     const empty = document.createElement("button");
     empty.type = "button";
     empty.className = "landmark-pill";
@@ -1236,19 +1612,14 @@ function renderLandmarks() {
       pill.className = `landmark-pill ${place.id === state.activeLandmarkId ? "active" : ""} ${place.isUser ? "user-pin" : ""}`;
       pill.dataset.id = place.id;
       pill.innerHTML = `<span>${place.icon || "📍"}</span><span>${place.shortName || place.name}</span>`;
-
       if (place.isUser) {
         const del = document.createElement("span");
         del.className = "pin-del";
         del.textContent = "✕";
         del.title = "Xóa ghim";
-        del.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          deleteUserPin(place.id);
-        });
+        del.addEventListener("click", (ev) => { ev.stopPropagation(); deleteUserPin(place.id); });
         pill.appendChild(del);
       }
-
       pill.addEventListener("click", () => {
         if (state.tourActive) stopTour(false);
         focusPlace(place, true);
@@ -1280,53 +1651,53 @@ function renderLandmarks() {
     markerMap.set(place.id, marker);
   });
 
-  if (state.is3D && !state.cssTiltFallback) {
-    globe3D.syncMarkers(markerTargets, state.activeLandmarkId, (place) => {
-      if (state.tourActive) stopTour(false);
-      focusPlace(place, true);
-    });
-    globe3D.setMarkersVisible(state.showMarkers);
-  }
+  if (state.is3D && !state.cssTiltFallback) syncAll3DMarkers();
 }
 
 function openDetailCard(place) {
   currentDetailPlace = place;
   el.detailTag.textContent = place.tag || "GHIM CÁ NHÂN";
   el.detailTitle.textContent = place.name;
-  el.detailDesc.textContent = place.desc || "Tọa độ bạn đã lưu trên bản đồ vệ tinh TP. Cà Mau.";
+  el.detailDesc.textContent = place.desc || "Tọa độ đã lưu trên bản đồ vệ tinh TP. Cà Mau.";
   el.detailCoords.textContent = `${place.lat.toFixed(4)}° N, ${place.lng.toFixed(4)}° E`;
   el.btnDetailDirections.href = `https://www.google.com/maps/dir/?api=1&destination=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
+  el.btnDetailStreetView.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
+
+  if (place.isCustomer && place.customerData) {
+    const c = place.customerData;
+    const zaloPhone = normalizePhoneForZalo(c.phone);
+    el.detailCrmActions.classList.remove("hidden");
+    el.btnDetailCall.classList.toggle("hidden", !c.phone);
+    el.btnDetailZalo.classList.toggle("hidden", !zaloPhone);
+    if (c.phone) el.btnDetailCall.href = `tel:${c.phone.replace(/\s+/g, "")}`;
+    if (zaloPhone) el.btnDetailZalo.href = `https://zalo.me/${zaloPhone}`;
+  } else {
+    el.detailCrmActions.classList.add("hidden");
+  }
+
   el.detailCard.classList.remove("hidden");
 }
 
 function focusPlace(place, openCard = true) {
   state.activeLandmarkId = place.id;
-  if (state.is3D && !state.cssTiltFallback) {
-    globe3D.flyTo(place.lat, place.lng, place.zoom || 16);
-  } else {
-    map.flyTo([place.lat, place.lng], place.zoom || 16, { duration: 1.2, easeLinearity: 0.25 });
-  }
+  if (state.is3D && !state.cssTiltFallback) globe3D.flyTo(place.lat, place.lng, place.zoom || 16);
+  else map.flyTo([place.lat, place.lng], place.zoom || 16, { duration: 1.2, easeLinearity: 0.25 });
 
   document.querySelectorAll(".landmark-pill").forEach((p) => {
     const active = p.dataset.id === place.id;
     p.classList.toggle("active", active);
     if (active) p.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   });
-
   markerMap.forEach((marker, id) => {
     const node = marker.getElement()?.querySelector(".sat-marker");
     if (node) node.classList.toggle("is-active", id === place.id);
   });
-
   if (openCard) openDetailCard(place);
 }
 
-/* ---------- GPS, TELEMETRY, MODAL GHIM / VÙNG ĐO / GEOJSON ---------- */
+/* ---------- GPS, TELEMETRY, PIN MODAL ---------- */
 function locateUserGPS() {
-  if (!navigator.geolocation) {
-    showToast("Trình duyệt không hỗ trợ định vị GPS");
-    return;
-  }
+  if (!navigator.geolocation) { showToast("Trình duyệt không hỗ trợ định vị GPS"); return; }
   el.btnGPS.classList.add("active");
   showToast("Đang dò tín hiệu GPS…");
 
@@ -1335,27 +1706,14 @@ function locateUserGPS() {
       el.btnGPS.classList.remove("active");
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
       gpsLayer.clearLayers();
-      L.circle([lat, lng], {
-        radius: Math.min(accuracy || 50, 500),
-        color: "#38bdf8",
-        weight: 1.5,
-        fillColor: "#38bdf8",
-        fillOpacity: 0.16
-      }).addTo(gpsLayer);
-      L.marker([lat, lng], {
-        icon: L.divIcon({ className: "", html: '<div class="gps-dot"></div>', iconSize: [14, 14], iconAnchor: [7, 7] })
-      }).addTo(gpsLayer);
-
+      L.circle([lat, lng], { radius: Math.min(accuracy || 50, 500), color: "#38bdf8", weight: 1.5, fillColor: "#38bdf8", fillOpacity: 0.16 }).addTo(gpsLayer);
+      L.marker([lat, lng], { icon: L.divIcon({ className: "", html: '<div class="gps-dot"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(gpsLayer);
       if (state.is3D && !state.cssTiltFallback) globe3D.flyTo(lat, lng, 17);
       else map.flyTo([lat, lng], 17, { duration: 1.2 });
-
-      const distToCenter = map.distance([lat, lng], CAMAU_OVERVIEW.center);
+      const distToCenter = haversineMeters(lat, lng, CAMAU_OVERVIEW.center[0], CAMAU_OVERVIEW.center[1]);
       showToast(`Vị trí của bạn · Cách trung tâm Cà Mau ${formatDistance(distToCenter)}`, 3200);
     },
-    () => {
-      el.btnGPS.classList.remove("active");
-      showToast("Không lấy được GPS (hãy cấp quyền vị trí)");
-    },
+    () => { el.btnGPS.classList.remove("active"); showToast("Không lấy được GPS (hãy cấp quyền vị trí)"); },
     { enableHighAccuracy: true, timeout: 8000 }
   );
 }
@@ -1364,10 +1722,7 @@ function renderTelemetry(lat, lng, zoom) {
   el.coordReadout.textContent = `${lat.toFixed(4)}°N · ${lng.toFixed(4)}°E`;
   const metersPerPixel = (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
   const altMeters = metersPerPixel * 240;
-  const altText =
-    altMeters >= 1000
-      ? `Cao độ ~${(altMeters / 1000).toFixed(altMeters >= 10000 ? 0 : 1)} km`
-      : `Cao độ ~${Math.round(altMeters)} m`;
+  const altText = altMeters >= 1000 ? `Cao độ ~${(altMeters / 1000).toFixed(altMeters >= 10000 ? 0 : 1)} km` : `Cao độ ~${Math.round(altMeters)} m`;
   el.altReadout.textContent = `${altText} · Z${zoom}`;
 }
 
@@ -1375,27 +1730,18 @@ function renderSavedShapesList() {
   el.shapeCountTab.textContent = String(state.savedShapes.length);
   el.shapeCountLabel.textContent = String(state.savedShapes.length);
   el.savedShapesList.innerHTML = "";
-
   if (!state.savedShapes.length) {
-    el.savedShapesList.innerHTML = '<p class="backup-hint">Chưa có vùng/tuyến đo nào được lưu. Bấm biểu tượng thước 📏 để đo và chọn "Lưu vùng đo".</p>';
+    el.savedShapesList.innerHTML = '<p class="backup-hint">Chưa có vùng/tuyến đo nào được lưu. Bấm thước 📏 để đo và chọn "Lưu vùng đo".</p>';
     return;
   }
-
   state.savedShapes.forEach((sh) => {
     const row = document.createElement("div");
     row.className = "shape-item";
-    row.innerHTML = `
-      <button type="button" class="shape-item-main">
-        <strong>${sh.type === "area" ? "⬠" : "📏"} ${sh.name}</strong>
-        <span>${sh.summary}</span>
-      </button>
-      <button type="button" class="ghost-icon sm" title="Xóa vùng này">✕</button>
-    `;
+    row.innerHTML = `<button type="button" class="shape-item-main"><strong>${sh.type === "area" ? "⬠" : "📏"} ${sh.name}</strong><span>${sh.summary}</span></button><button type="button" class="ghost-icon sm" title="Xóa vùng này">✕</button>`;
     row.querySelector(".shape-item-main").addEventListener("click", () => {
       closePinModal();
       if (state.is3D) toggle3D(false);
-      const bounds = L.latLngBounds(sh.coords);
-      map.fitBounds(bounds.pad(0.25), { maxZoom: 18 });
+      map.fitBounds(L.latLngBounds(sh.coords).pad(0.25), { maxZoom: 18 });
       showToast(`${sh.name} · ${sh.summary}`, 3000);
     });
     row.querySelector(".ghost-icon").addEventListener("click", () => {
@@ -1414,6 +1760,7 @@ function openPinModal(tab = "add") {
   el.pinModalCoords.textContent = `${pendingPinCoords.lat.toFixed(5)}, ${pendingPinCoords.lng.toFixed(5)} · ${formatDMS(pendingPinCoords.lat, pendingPinCoords.lng)}`;
   el.pinNameInput.value = "";
   el.pinCountLabel.textContent = String(state.userPins.length);
+  el.crmBackupCount.textContent = String(state.customers.length);
   el.pinJsonArea.value = JSON.stringify(state.userPins, null, 2);
   renderSavedShapesList();
   switchPinTab(tab);
@@ -1422,18 +1769,13 @@ function openPinModal(tab = "add") {
 }
 
 function switchPinTab(tab) {
-  document.querySelectorAll("[data-pin-tab]").forEach((b) => {
-    b.classList.toggle("active", b.dataset.pinTab === tab);
-  });
+  document.querySelectorAll("[data-pin-tab]").forEach((b) => b.classList.toggle("active", b.dataset.pinTab === tab));
   el.pinAddPane.classList.toggle("hidden", tab !== "add");
   el.pinShapesPane.classList.toggle("hidden", tab !== "shapes");
   el.pinBackupPane.classList.toggle("hidden", tab !== "backup");
 }
 
-function closePinModal() {
-  el.pinModal.classList.add("hidden");
-  pendingPinCoords = null;
-}
+function closePinModal() { el.pinModal.classList.add("hidden"); pendingPinCoords = null; }
 
 function saveCurrentPin() {
   if (!pendingPinCoords) return;
@@ -1450,7 +1792,7 @@ function saveCurrentPin() {
     lng: pendingPinCoords.lng,
     zoom: 17,
     closeZoom: 19,
-    desc: `Tọa độ DMS: ${formatDMS(pendingPinCoords.lat, pendingPinCoords.lng)}. Chạm ✕ trên thanh đáy nếu muốn xóa.`,
+    desc: `Tọa độ DMS: ${formatDMS(pendingPinCoords.lat, pendingPinCoords.lng)}.`,
     isUser: true
   };
   state.userPins.unshift(pin);
@@ -1538,15 +1880,16 @@ async function handleSearch(ev) {
   const q = el.searchInput.value.trim();
   if (!q) { renderSearchSuggestions(""); return; }
   const normalized = q.toLowerCase();
+
+  const crmHits = state.customers
+    .filter((c) => c.name.toLowerCase().includes(normalized) || (c.phone || "").toLowerCase().includes(normalized) || (c.address || "").toLowerCase().includes(normalized))
+    .map(customerToPlace);
+
   const localHits = getAllPlaces().filter(
-    (p) =>
-      p.name.toLowerCase().includes(normalized) ||
-      (p.shortName && p.shortName.toLowerCase().includes(normalized)) ||
-      (p.desc && p.desc.toLowerCase().includes(normalized))
+    (p) => p.name.toLowerCase().includes(normalized) || (p.shortName || "").toLowerCase().includes(normalized)
   );
 
   el.searchResults.innerHTML = '<div class="search-item"><span>Đang tìm tại Cà Mau…</span></div>';
-
   let remoteHits = [];
   try {
     const queryUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=vn&viewbox=104.65,9.45,105.45,8.55&q=${encodeURIComponent(q + " Cà Mau")}`;
@@ -1565,18 +1908,15 @@ async function handleSearch(ev) {
         desc: item.display_name
       }));
     }
-  } catch {
-    // Kết quả cục bộ
-  }
+  } catch {}
 
-  const combined = [...localHits, ...remoteHits];
+  const combined = [...crmHits, ...localHits, ...remoteHits];
   el.searchResults.innerHTML = "";
   if (!combined.length) {
-    el.searchResults.innerHTML = '<div class="search-item"><span>Không tìm thấy địa điểm phù hợp ở Cà Mau.</span></div>';
+    el.searchResults.innerHTML = '<div class="search-item"><span>Không tìm thấy địa điểm hoặc khách hàng phù hợp.</span></div>';
     return;
   }
-
-  combined.slice(0, 7).forEach((place) => {
+  combined.slice(0, 8).forEach((place) => {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "search-item";
@@ -1588,11 +1928,11 @@ async function handleSearch(ev) {
 
 function renderSearchSuggestions(filterText) {
   const q = filterText.trim().toLowerCase();
-  const list = getAllPlaces().filter(
+  const list = [...state.customers.map(customerToPlace), ...getAllPlaces()].filter(
     (p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q)
   );
   el.searchResults.innerHTML = "";
-  list.slice(0, 5).forEach((place) => {
+  list.slice(0, 6).forEach((place) => {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "search-item";
@@ -1602,14 +1942,16 @@ function renderSearchSuggestions(filterText) {
   });
 }
 
-/* ---------- SỰ KIỆN GIAO DIỆN ---------- */
+/* ---------- PANEL & SỰ KIỆN ---------- */
 function closePanels() {
   el.searchPanel.classList.add("hidden");
   el.layersPanel.classList.add("hidden");
   el.weatherPanel.classList.add("hidden");
+  el.crmPanel.classList.add("hidden");
   el.btnSearch.classList.remove("active");
   el.btnLayers.classList.remove("active");
   el.btnWeather.classList.remove("active");
+  el.btnCrm.classList.remove("active");
 }
 
 function toggleCleanView(next) {
@@ -1622,13 +1964,74 @@ function bindEvents() {
   el.btnWeather.addEventListener("click", () => {
     const opening = el.weatherPanel.classList.contains("hidden");
     closePanels();
-    if (opening) {
-      el.weatherPanel.classList.remove("hidden");
-      el.btnWeather.classList.add("active");
-    }
+    if (opening) { el.weatherPanel.classList.remove("hidden"); el.btnWeather.classList.add("active"); }
   });
   el.btnCloseWeather.addEventListener("click", closePanels);
 
+  /* CRM Events */
+  el.btnCrm.addEventListener("click", () => {
+    const opening = el.crmPanel.classList.contains("hidden");
+    closePanels();
+    if (opening) {
+      el.crmPanel.classList.remove("hidden");
+      el.btnCrm.classList.add("active");
+      renderCustomers();
+    }
+  });
+  el.btnCloseCrm.addEventListener("click", closePanels);
+  document.querySelectorAll("[data-crm-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => switchCrmTab(btn.dataset.crmTab));
+  });
+  el.crmSearchInput.addEventListener("input", renderCustomers);
+  el.btnCrmRoute.addEventListener("click", drawCrmVisitRoute);
+  el.btnCrmClearRoute.addEventListener("click", clearCrmRoute);
+
+  el.btnParseGmap.addEventListener("click", () => {
+    const res = parseGoogleMapsInput(el.crmGmapInput.value);
+    if (res.ok) {
+      setCrmFormCoords({ lat: res.lat, lng: res.lng });
+      showToast(`Đã tách tọa độ: ${res.lat.toFixed(5)}, ${res.lng.toFixed(5)}`);
+    } else {
+      showToast(res.error, res.isShortLink ? 4500 : 3000);
+    }
+  });
+  el.btnUseCenterForCrm.addEventListener("click", () => {
+    setCrmFormCoords(getCurrentCenter());
+    showToast("Đã lấy tọa độ tâm bản đồ hiện tại");
+  });
+  el.btnResetCustomerForm.addEventListener("click", resetCustomerForm);
+  el.btnSaveCustomer.addEventListener("click", saveCustomerFromForm);
+
+  el.btnPickCrmFile.addEventListener("click", () => el.crmFileInput.click());
+  el.crmFileInput.addEventListener("change", () => {
+    const file = el.crmFileInput.files?.[0];
+    if (file) handleCrmFileImport(file);
+    el.crmFileInput.value = "";
+  });
+  el.btnSyncSheet.addEventListener("click", syncFromGoogleSheets);
+
+  el.btnExportCrmKml.addEventListener("click", () => {
+    if (!state.customers.length) { showToast("Chưa có khách hàng để xuất KML"); return; }
+    triggerFileDownload(buildCustomersKml(state.customers), `camau-khach-hang-${new Date().toISOString().slice(0, 10)}.kml`, "application/vnd.google-earth.kml+xml;charset=utf-8");
+    showToast(`Đã xuất file KML (${state.customers.length} khách) mở được trên Google My Maps`);
+  });
+  el.btnExportCrmCsv.addEventListener("click", () => {
+    if (!state.customers.length) { showToast("Chưa có khách hàng để xuất CSV"); return; }
+    triggerFileDownload(buildCustomersCsv(state.customers), `camau-khach-hang-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv;charset=utf-8");
+    showToast(`Đã xuất file CSV Excel (${state.customers.length} khách)`);
+  });
+  el.btnExportCrmGeo.addEventListener("click", () => downloadGeoJson(false, true));
+
+  /* Detail CRM & 3D Actions */
+  el.btnDetailFly3D.addEventListener("click", () => fly3DToPlace(currentDetailPlace));
+  el.btnDetailEditCrm.addEventListener("click", () => {
+    if (currentDetailPlace?.customerData) openEditCustomerForm(currentDetailPlace.customerData);
+  });
+  el.btnDetailDeleteCrm.addEventListener("click", () => {
+    if (currentDetailPlace?.customerData) deleteCustomer(currentDetailPlace.customerData.id);
+  });
+
+  /* 3D Events */
   el.btn3D.addEventListener("click", () => toggle3D());
   document.querySelectorAll("[data-3d-style]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1639,7 +2042,6 @@ function bindEvents() {
       showToast(mode === "buildings" ? "Đô thị Khối nhà 3D nổi" : "Ảnh Vệ tinh 3D");
     });
   });
-
   el.btnCompass.addEventListener("click", () => globe3D.resetNorth());
   el.pitchSlider.addEventListener("input", () => {
     const val = Number(el.pitchSlider.value);
@@ -1648,9 +2050,9 @@ function bindEvents() {
   });
   el.btnOrbit.addEventListener("click", () => globe3D.toggleOrbit());
 
+  /* POI, Radar, Swipe, Corridors, Share, PWA */
   el.btnPoi.addEventListener("click", () => togglePoi());
   el.btnClosePoi.addEventListener("click", () => togglePoi(false));
-
   el.btnRadar.addEventListener("click", () => toggleRadar());
   el.btnCloseRadar.addEventListener("click", () => toggleRadar(false));
   el.btnRadarPlay.addEventListener("click", () => {
@@ -1673,7 +2075,6 @@ function bindEvents() {
 
   el.btnCorridors.addEventListener("click", () => toggleCorridors());
   el.chkCorridors.addEventListener("change", () => toggleCorridors(el.chkCorridors.checked));
-
   el.btnShare.addEventListener("click", () => shareLocation(null));
   el.btnDetailShare.addEventListener("click", () => shareLocation(currentDetailPlace));
 
@@ -1695,48 +2096,34 @@ function bindEvents() {
       setTimeout(() => el.searchInput.focus(), 50);
     }
   });
-
   el.btnLayers.addEventListener("click", () => {
     const opening = el.layersPanel.classList.contains("hidden");
     closePanels();
-    if (opening) {
-      el.layersPanel.classList.remove("hidden");
-      el.btnLayers.classList.add("active");
-    }
+    if (opening) { el.layersPanel.classList.remove("hidden"); el.btnLayers.classList.add("active"); }
   });
-
   el.btnCloseSearch.addEventListener("click", closePanels);
   el.btnCloseLayers.addEventListener("click", closePanels);
   el.searchForm.addEventListener("submit", handleSearch);
   el.searchInput.addEventListener("input", () => renderSearchSuggestions(el.searchInput.value));
 
-  el.chkMarkers.addEventListener("change", () => {
-    state.showMarkers = el.chkMarkers.checked;
-    renderLandmarks();
-  });
-  el.chkCrosshair.addEventListener("change", () => {
-    state.showCrosshair = el.chkCrosshair.checked;
-    el.crosshair.classList.toggle("hidden", !state.showCrosshair);
-  });
+  el.chkMarkers.addEventListener("change", () => { state.showMarkers = el.chkMarkers.checked; renderLandmarks(); });
+  el.chkCustomers.addEventListener("change", () => { state.showCustomers = el.chkCustomers.checked; renderCustomers(); });
+  el.chkCrosshair.addEventListener("change", () => { state.showCrosshair = el.chkCrosshair.checked; el.crosshair.classList.toggle("hidden", !state.showCrosshair); });
 
   el.btnZoomIn.addEventListener("click", () => (state.is3D && !state.cssTiltFallback ? globe3D.zoomIn() : map.zoomIn()));
   el.btnZoomOut.addEventListener("click", () => (state.is3D && !state.cssTiltFallback ? globe3D.zoomOut() : map.zoomOut()));
   el.btnGPS.addEventListener("click", locateUserGPS);
-
   el.btnOverview.addEventListener("click", () => {
     if (state.tourActive) stopTour(false);
     focusPlace(LANDMARKS[0], false);
     el.detailCard.classList.add("hidden");
     showToast("Toàn cảnh TP. Cà Mau");
   });
-
   el.btnTour.addEventListener("click", () => (state.tourActive ? stopTour(true) : startTour()));
 
   el.btnMeasure.addEventListener("click", () => toggleMeasure());
   el.btnExitMeasure.addEventListener("click", () => toggleMeasure(false));
-  document.querySelectorAll("#measureBar .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => setMeasureMode(btn.dataset.mode));
-  });
+  document.querySelectorAll("#measureBar .seg-btn").forEach((btn) => btn.addEventListener("click", () => setMeasureMode(btn.dataset.mode)));
   el.btnUndoMeasure.addEventListener("click", () => { state.measurePoints.pop(); redrawMeasure(); });
   el.btnClearMeasure.addEventListener("click", clearMeasurePoints);
   el.btnSaveShape.addEventListener("click", openSaveShapeModal);
@@ -1757,9 +2144,7 @@ function bindEvents() {
 
   el.btnPinCenter.addEventListener("click", () => openPinModal("add"));
   el.btnCancelPin.addEventListener("click", closePinModal);
-  document.querySelectorAll("[data-pin-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => switchPinTab(btn.dataset.pinTab));
-  });
+  document.querySelectorAll("[data-pin-tab]").forEach((btn) => btn.addEventListener("click", () => switchPinTab(btn.dataset.pinTab)));
   el.btnSavePin.addEventListener("click", saveCurrentPin);
   el.pinNameInput.addEventListener("keydown", (ev) => { if (ev.key === "Enter") saveCurrentPin(); });
   el.btnCopyModalDMS.addEventListener("click", () => {
@@ -1774,7 +2159,6 @@ function bindEvents() {
     const c = getCurrentCenter();
     copyText(`${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} (${formatDMS(c.lat, c.lng)})`, `Đã chép tọa độ: ${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`);
   });
-
   el.btnCopyDetailCoord.addEventListener("click", () => {
     if (!currentDetailPlace) return;
     const { lat, lng } = currentDetailPlace;
@@ -1784,22 +2168,13 @@ function bindEvents() {
   el.btnCleanView.addEventListener("click", () => toggleCleanView(true));
   el.btnRestoreHud.addEventListener("click", () => toggleCleanView(false));
   el.btnCloseDetail.addEventListener("click", () => el.detailCard.classList.add("hidden"));
-
-  el.btnDetailZoom.addEventListener("click", () => {
-    if (!currentDetailPlace) return;
-    const z = currentDetailPlace.closeZoom || 18;
-    if (state.is3D && !state.cssTiltFallback) globe3D.flyTo(currentDetailPlace.lat, currentDetailPlace.lng, z);
-    else map.flyTo([currentDetailPlace.lat, currentDetailPlace.lng], z, { duration: 1 });
-  });
-
   el.btnDetailNext.addEventListener("click", () => {
     const idx = LANDMARKS.findIndex((l) => l.id === state.activeLandmarkId);
-    const next = LANDMARKS[(idx + 1 + LANDMARKS.length) % LANDMARKS.length];
-    focusPlace(next, true);
+    focusPlace(LANDMARKS[(idx + 1 + LANDMARKS.length) % LANDMARKS.length], true);
   });
 
   window.addEventListener("keydown", (ev) => {
-    if (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA") return;
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
     if (ev.key === "Escape") {
       closePanels();
       closePinModal();

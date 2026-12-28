@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#070d17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Xem toàn cảnh Thành phố Cà Mau từ vệ tinh HD: góc nhìn 3D & khối nhà 3D xoay 360°, radar mưa live, quét tiện ích xung quanh, thời tiết 24h, đo diện tích & xuất GeoJSON." />
-  <meta property="og:title" content="Cà Mau Satellite Pro v3 — Toàn Cảnh TP. Cà Mau Từ Vệ Tinh" />
-  <meta property="og:description" content="Bản đồ vệ tinh 2D/3D tương tác TP. Cà Mau: Sông Gành Hào, Sân bay Cà Mau, Radar mưa live, Quanh đây có gì, Thời tiết 24h, đo diện tích & chia sẻ tọa độ." />
+  <meta name="description" content="Cà Mau Satellite Pro v4 — Xem toàn cảnh TP. Cà Mau từ vệ tinh 2D/3D, bay 3D địa danh & nơi gần đây, quản lý khách hàng kết nối Google Maps/KML/Sheets, radar mưa live & đo diện tích." />
+  <meta property="og:title" content="Cà Mau Satellite Pro v4 — Vệ Tinh 3D & Quản Lý Khách Hàng" />
+  <meta property="og:description" content="Bản đồ vệ tinh 2D/3D TP. Cà Mau: Bay 3D địa danh & nơi gần đây, Street View, Quản lý Khách hàng (Google Maps/KML/CSV/Sheets), Radar mưa live, đo diện tích & xuất GeoJSON." />
   <meta property="og:type" content="website" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <title>Cà Mau Satellite Pro v3 — Toàn Cảnh TP. Cà Mau Từ Vệ Tinh</title>
+  <title>Cà Mau Satellite Pro v4 — Vệ Tinh 3D & Quản Lý Khách Hàng</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="css/style.css" />
@@ -44,7 +44,7 @@
         <button id="btnWeather" class="brand-pill" type="button" title="Xem dự báo thời tiết 24h & UV Cà Mau">
           <span class="live-dot" aria-hidden="true"></span>
           <div class="brand-text">
-            <h1>TP. Cà Mau <span class="ver-tag">PRO v3</span></h1>
+            <h1>TP. Cà Mau <span class="ver-tag">PRO v4</span></h1>
             <p id="weatherLine">Vệ tinh HD · Đang tải thời tiết…</p>
           </div>
           <span class="chev-mini" aria-hidden="true">▾</span>
@@ -52,7 +52,7 @@
 
         <div class="top-actions">
           <button id="btn3D" class="pill-toggle-btn" type="button" aria-label="Bật chế độ 3D" title="Góc nhìn 3D & Khối nhà 3D">3D</button>
-          <button id="btnSearch" class="icon-btn" type="button" aria-label="Tìm địa điểm" title="Tìm địa điểm">
+          <button id="btnSearch" class="icon-btn" type="button" aria-label="Tìm địa điểm" title="Tìm địa điểm & khách hàng">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="7"></circle>
               <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
@@ -70,8 +70,9 @@
 
       <!-- Dải công cụ nhanh 1 chạm -->
       <div class="quick-tools-row" id="quickToolsRow">
-        <button id="btnRadar" class="tool-chip" type="button">🌦 Radar mưa</button>
+        <button id="btnCrm" class="tool-chip crm-chip" type="button">👥 Khách hàng (<span id="crmCountBadge">0</span>)</button>
         <button id="btnPoi" class="tool-chip" type="button">🏪 Quanh đây</button>
+        <button id="btnRadar" class="tool-chip" type="button">🌦 Radar mưa</button>
         <button id="btnSwipe" class="tool-chip" type="button">◧ So sánh rèm</button>
         <button id="btnCorridors" class="tool-chip" type="button">🛣 Tuyến chính</button>
         <button id="btnShare" class="tool-chip" type="button">🔗 Chia sẻ</button>
@@ -79,6 +80,95 @@
         <button id="btnInstallPwa" class="tool-chip pwa-chip hidden" type="button">📲 Cài App</button>
       </div>
     </header>
+
+    <!-- Bảng Quản lý Khách hàng (Mini CRM Map kết nối Google Maps / KML / CSV / Sheets) -->
+    <section id="crmPanel" class="floating-panel crm-panel hidden" aria-label="Quản lý khách hàng trên bản đồ">
+      <div class="panel-header">
+        <h2>Quản Lý Khách Hàng · Bản Đồ</h2>
+        <button type="button" id="btnCloseCrm" class="ghost-icon sm" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="seg-tabs modal-tabs">
+        <button type="button" class="seg-btn active" data-crm-tab="list">Danh sách (<span id="crmTabCount">0</span>)</button>
+        <button type="button" class="seg-btn" data-crm-tab="form">+ Thêm / Sửa</button>
+        <button type="button" class="seg-btn" data-crm-tab="import">Google Maps / Xuất</button>
+      </div>
+
+      <!-- Tab 1: Danh sách & Lọc nhãn & Tuyến ghé thăm -->
+      <div id="crmListPane">
+        <input id="crmSearchInput" class="crm-input" type="search" placeholder="Tìm tên khách, SĐT, địa chỉ, ghi chú…" autocomplete="off" />
+        <div id="crmLabelFilterRow" class="crm-filter-row"></div>
+
+        <div class="crm-route-bar">
+          <button id="btnCrmRoute" type="button" class="mini-btn accent">🗺 Vẽ tuyến đi</button>
+          <a id="btnCrmRouteGmaps" class="mini-btn dir-link hidden" href="#" target="_blank" rel="noopener noreferrer">↗ Google Maps nhiều điểm</a>
+          <button id="btnCrmClearRoute" type="button" class="mini-btn danger hidden">Xóa tuyến</button>
+        </div>
+
+        <div id="crmList" class="crm-list"></div>
+      </div>
+
+      <!-- Tab 2: Thêm / Sửa khách hàng (hỗ trợ dán link Google Maps) -->
+      <div id="crmFormPane" class="hidden">
+        <div class="gmap-paste-box">
+          <label class="field-lbl">Dán link Google Maps hoặc tọa độ (tự tách vị trí)</label>
+          <div class="gmap-row">
+            <input id="crmGmapInput" class="crm-input" type="text" placeholder="Dán link Maps hoặc 9.1775, 105.1545…" />
+            <button id="btnParseGmap" type="button" class="mini-btn accent">Tách</button>
+          </div>
+          <div class="gmap-meta-row">
+            <span id="crmCoordPreview" class="mono-inline">Chưa chọn tọa độ</span>
+            <button id="btnUseCenterForCrm" type="button" class="link-btn">Lấy tâm bản đồ</button>
+          </div>
+        </div>
+
+        <div class="crm-form-grid">
+          <input id="crmName" class="crm-input" type="text" maxlength="64" placeholder="Tên khách hàng / Cửa hàng *" />
+          <div class="two-col">
+            <input id="crmPhone" class="crm-input" type="tel" maxlength="24" placeholder="Số điện thoại" />
+            <select id="crmLabelSelect" class="crm-input" aria-label="Nhãn phân loại"></select>
+          </div>
+          <input id="crmAddress" class="crm-input" type="text" maxlength="120" placeholder="Địa chỉ / Phường / Đường" />
+          <div class="two-col">
+            <input id="crmNextVisit" class="crm-input" type="date" aria-label="Ngày hẹn ghé lại" title="Ngày hẹn ghé lại" />
+            <input id="crmNote" class="crm-input" type="text" maxlength="280" placeholder="Ghi chú (nhu cầu, đơn hàng…)" />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btnResetCustomerForm" type="button" class="mini-btn">Làm mới</button>
+          <button id="btnSaveCustomer" type="button" class="mini-btn accent">Lưu khách hàng</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Nhập từ Google Maps / Google My Maps / Google Sheets & Xuất -->
+      <div id="crmImportPane" class="hidden">
+        <div class="import-block">
+          <strong>1. Nhập từ Google Maps / My Maps / Excel</strong>
+          <p class="backup-hint">Hỗ trợ file <code>.kml</code> (Google My Maps), <code>.csv</code> (Excel / Google Takeout), <code>.json</code> & <code>.geojson</code>.</p>
+          <input id="crmFileInput" type="file" accept=".kml,.csv,.json,.geojson,.txt" class="hidden" />
+          <button id="btnPickCrmFile" type="button" class="mini-btn accent">📂 Chọn file để nhập hàng loạt</button>
+        </div>
+
+        <div class="import-block">
+          <strong>2. Đồng bộ từ Google Sheets (nhiều máy dùng chung)</strong>
+          <p class="backup-hint">Dán link Google Sheet đã bật <em>Chia sẻ xem</em> hoặc <em>Xuất bản CSV</em> (cột: Tên, SĐT, Nhãn, Địa chỉ, Ghi chú, Link Maps hoặc Lat/Lng):</p>
+          <div class="gmap-row">
+            <input id="crmSheetUrlInput" class="crm-input" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" />
+            <button id="btnSyncSheet" type="button" class="mini-btn accent">Đồng bộ</button>
+          </div>
+        </div>
+
+        <div class="import-block">
+          <strong>3. Xuất danh sách khách hàng</strong>
+          <div class="strip-actions">
+            <button id="btnExportCrmKml" type="button" class="mini-btn">⬇ KML (Google Maps)</button>
+            <button id="btnExportCrmCsv" type="button" class="mini-btn">⬇ CSV (Excel)</button>
+            <button id="btnExportCrmGeo" type="button" class="mini-btn">⬇ GeoJSON</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Bảng Thời tiết chi tiết 24h, UV & Bình minh/Hoàng hôn -->
     <section id="weatherPanel" class="floating-panel weather-panel hidden" aria-label="Dự báo thời tiết chi tiết TP Cà Mau">
@@ -129,10 +219,10 @@
       </div>
     </section>
 
-    <!-- Thanh Quét tiện ích xung quanh (Overpass OSM Live POI) -->
+    <!-- Thanh Quét tiện ích xung quanh (hoạt động cả 2D & 3D) -->
     <section id="poiBar" class="floating-strip hidden" aria-label="Quét tiện ích xung quanh">
       <div class="strip-top">
-        <span class="badge-live">QUANH ĐÂY CÓ GÌ?</span>
+        <span class="badge-live">NƠI GẦN ĐÂY (2D/3D)</span>
         <strong id="poiStatus">Chọn loại tiện ích để quét quanh tâm</strong>
         <button id="btnClosePoi" type="button" class="ghost-icon sm" aria-label="Đóng">✕</button>
       </div>
@@ -192,9 +282,9 @@
     </section>
 
     <!-- Thanh tìm kiếm -->
-    <section id="searchPanel" class="floating-panel hidden" aria-label="Tìm kiếm địa điểm">
+    <section id="searchPanel" class="floating-panel hidden" aria-label="Tìm kiếm địa điểm và khách hàng">
       <form id="searchForm" class="search-form">
-        <input id="searchInput" type="search" placeholder="Tìm đường, phường, cầu, chợ ở Cà Mau…" autocomplete="off" />
+        <input id="searchInput" type="search" placeholder="Tìm đường, địa danh, hoặc khách hàng ở Cà Mau…" autocomplete="off" />
         <button type="submit" class="primary-chip">Tìm</button>
         <button type="button" id="btnCloseSearch" class="ghost-icon" aria-label="Đóng tìm kiếm">✕</button>
       </form>
@@ -218,6 +308,10 @@
         <label class="toggle-item">
           <input type="checkbox" id="chkMarkers" checked />
           <span>Mốc địa danh</span>
+        </label>
+        <label class="toggle-item">
+          <input type="checkbox" id="chkCustomers" checked />
+          <span>Mốc khách hàng</span>
         </label>
         <label class="toggle-item">
           <input type="checkbox" id="chkCrosshair" checked />
@@ -277,7 +371,7 @@
 
     <button id="btnRestoreHud" class="restore-hud hidden" type="button">Hiện HUD</button>
 
-    <!-- Thẻ chi tiết địa điểm + Chỉ đường Google Maps + Chia sẻ Deep Link -->
+    <!-- Thẻ chi tiết địa điểm / Nơi gần đây / Khách hàng -->
     <article id="detailCard" class="detail-card hidden" aria-live="polite">
       <div class="detail-head">
         <div>
@@ -287,14 +381,24 @@
         <button id="btnCloseDetail" class="ghost-icon sm" type="button" aria-label="Đóng thông tin">✕</button>
       </div>
       <p id="detailDesc" class="detail-desc"></p>
+
+      <!-- Hành động riêng cho Khách hàng CRM -->
+      <div id="detailCrmActions" class="detail-crm-row hidden">
+        <a id="btnDetailCall" class="mini-btn dir-link" href="#">📞 Gọi</a>
+        <a id="btnDetailZalo" class="mini-btn accent" href="#" target="_blank" rel="noopener noreferrer">💬 Zalo</a>
+        <button id="btnDetailEditCrm" type="button" class="mini-btn">✏️ Sửa</button>
+        <button id="btnDetailDeleteCrm" type="button" class="mini-btn danger">Xóa</button>
+      </div>
+
       <div class="detail-footer">
         <button id="btnCopyDetailCoord" type="button" class="coord-copy-btn" title="Chạm để sao chép tọa độ">
           <span id="detailCoords">9.1768° N, 105.1524° E</span> · 📋
         </button>
         <div class="detail-btns">
+          <button id="btnDetailFly3D" type="button" class="mini-btn accent" title="Bay 3D & Xoay 360° quanh địa điểm này">🛸 Bay 3D</button>
+          <a id="btnDetailStreetView" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="Xem đường phố 360° thực tế">👁 Street View</a>
           <a id="btnDetailDirections" class="mini-btn dir-link" href="#" target="_blank" rel="noopener noreferrer">↗ Chỉ đường</a>
           <button id="btnDetailShare" type="button" class="mini-btn" title="Chia sẻ link đúng vị trí này">🔗</button>
-          <button id="btnDetailZoom" type="button" class="mini-btn accent">Phóng cận</button>
           <button id="btnDetailNext" type="button" class="mini-btn">Kế ›</button>
         </div>
       </div>
@@ -341,11 +445,11 @@
 
         <div id="pinBackupPane" class="hidden">
           <p class="backup-hint">
-            Đang có <strong id="pinCountLabel">0</strong> điểm ghim & <strong id="shapeCountLabel">0</strong> vùng đo. Xuất file <code>.geojson</code> để mở trên Google Earth / QGIS, hoặc sao lưu JSON:
+            Đang có <strong id="pinCountLabel">0</strong> điểm ghim, <strong id="shapeCountLabel">0</strong> vùng đo & <strong id="crmBackupCount">0</strong> khách hàng.
           </p>
           <div class="modal-actions top-gap">
             <button id="btnDownloadGeoJson" type="button" class="mini-btn accent">⬇ Tải file .geojson</button>
-            <button id="btnCopyJson" type="button" class="mini-btn">Chép JSON</button>
+            <button id="btnCopyJson" type="button" class="mini-btn">Chép JSON ghim</button>
           </div>
           <textarea id="pinJsonArea" rows="4" placeholder='Dán JSON ghim vào đây để khôi phục…'></textarea>
           <div class="modal-actions">
