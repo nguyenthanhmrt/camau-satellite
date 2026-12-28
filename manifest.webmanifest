@@ -1,7 +1,7 @@
 {
-  "name": "Cà Mau Satellite Pro — Toàn Cảnh Từ Vệ Tinh",
-  "short_name": "Cà Mau Sat",
-  "description": "Xem toàn cảnh TP. Cà Mau từ vệ tinh 2D/3D, radar mưa trực tiếp, quét tiện ích, đo diện tích & xuất GeoJSON.",
+  "name": "Cà Mau Satellite Pro v8 — Bản Đồ Vệ Tinh & Chỉ Đường Tỉnh Cà Mau",
+  "short_name": "Cà Mau Map",
+  "description": "Bản đồ vệ tinh 2D/3D Tỉnh Cà Mau (sau sáp nhập 01/07/2025), ranh giới 09 phường mới, lớp Công an/UBND, Chỉ đường giọng nói tiếng Việt & CRM thị trường.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
