@@ -57,6 +57,12 @@ import {
   isPointInPolygon,
   printFieldReport
 } from "./gis-pro.js";
+import {
+  CAMAU_CIVIC_PLACES,
+  CIVIC_GROUPS,
+  fetchOsmCivicExtras,
+  getCivicGroup
+} from "./civic-layers.js";
 
 const STORAGE_KEYS = {
   basemap: "camau_sat_basemap_v4",
@@ -66,7 +72,8 @@ const STORAGE_KEYS = {
   customers: "camau_sat_customers_v4",
   sheetUrl: "camau_sat_sheet_url_v4",
   webhookUrl: "camau_sat_webhook_url_v6",
-  zones: "camau_sat_zones_v6"
+  zones: "camau_sat_zones_v6",
+  civicLayers: "camau_sat_civic_layers_v6"
 };
 
 const state = {
@@ -127,7 +134,9 @@ const state = {
   userPins: loadJsonArray(STORAGE_KEYS.pins),
   savedShapes: loadJsonArray(STORAGE_KEYS.shapes),
   customers: loadJsonArray(STORAGE_KEYS.customers),
-  zones: loadJsonArray(STORAGE_KEYS.zones)
+  zones: loadJsonArray(STORAGE_KEYS.zones),
+  activeCivicGroups: loadJsonArray(STORAGE_KEYS.civicLayers),
+  civicOsmExtras: []
 };
 
 const el = {
@@ -171,6 +180,16 @@ const el = {
   btn3D: document.getElementById("btn3D"),
   btnSearch: document.getElementById("btnSearch"),
   btnLayers: document.getElementById("btnLayers"),
+  btnCivic: document.getElementById("btnCivic"),
+  civicCountBadge: document.getElementById("civicCountBadge"),
+  civicPanel: document.getElementById("civicPanel"),
+  btnCloseCivic: document.getElementById("btnCloseCivic"),
+  civicToggleGrid: document.getElementById("civicToggleGrid"),
+  btnCivicAllOn: document.getElementById("btnCivicAllOn"),
+  btnCivicAllOff: document.getElementById("btnCivicAllOff"),
+  btnCivicScanOsm: document.getElementById("btnCivicScanOsm"),
+  civicNearbyList: document.getElementById("civicNearbyList"),
+  layersCivicQuickRow: document.getElementById("layersCivicQuickRow"),
   btnCrm: document.getElementById("btnCrm"),
   crmLockIcon: document.getElementById("crmLockIcon"),
   crmCountBadge: document.getElementById("crmCountBadge"),
@@ -317,6 +336,7 @@ const el = {
   detailCoords: document.getElementById("detailCoords"),
   btnCloseDetail: document.getElementById("btnCloseDetail"),
   btnCopyDetailCoord: document.getElementById("btnCopyDetailCoord"),
+  btnDetailQuickPhone: document.getElementById("btnDetailQuickPhone"),
   btnDetailFly3D: document.getElementById("btnDetailFly3D"),
   btnDetailStreetView: document.getElementById("btnDetailStreetView"),
   btnDetailDirections: document.getElementById("btnDetailDirections"),
@@ -385,6 +405,7 @@ let compareTileLayer = null;
 let radarTileLayer = null;
 let heatmapLayer = null;
 let markerLayer;
+let civicLayer;
 let poiLayer;
 let customerLayer;
 let zoneLayer;
@@ -502,6 +523,7 @@ function initMap() {
   zoneLayer = L.layerGroup().addTo(map);
   zoneDraftLayer = L.layerGroup().addTo(map);
   markerLayer = L.layerGroup().addTo(map);
+  civicLayer = L.layerGroup().addTo(map);
   poiLayer = L.layerGroup().addTo(map);
   customerLayer = L.layerGroup().addTo(map);
   crmRouteLayer = L.layerGroup().addTo(map);
@@ -539,6 +561,8 @@ function initMap() {
   updatePinLockIndicator();
   renderZones();
   renderCustomers();
+  renderCivicControls();
+  renderCivicLayer();
   renderSavedShapesOnMap();
   fetchCaMauWeather();
   applyDeepLinkFromUrl();
@@ -1779,6 +1803,171 @@ function syncAll3DMarkers() {
   globe3D.setMarkersVisible(state.showMarkers);
   if (state.poiItems.length) globe3D.syncPoiMarkers(state.poiItems, state.poiColor, (poi) => focusPlace(poi, true));
   globe3D.syncCustomerMarkers(state.showCustomers && state.crmUnlocked ? getFilteredCustomers() : [], getCrmLabel, (cust) => focusPlace(customerToPlace(cust), true));
+  globe3D.syncCivicMarkers(getActiveCivicPlaces(), getCivicGroup, (item) => focusPlace(civicToPlace(item), true));
+}
+
+/* ---------- LỚP CƠ QUAN HÀNH CHÍNH & CÔNG CỘNG (CÔNG AN, UBND, Y TẾ, TRƯỜNG HỌC...) ---------- */
+function getAllCivicPlaces() {
+  return [...CAMAU_CIVIC_PLACES, ...state.civicOsmExtras];
+}
+
+function getActiveCivicPlaces() {
+  if (!state.activeCivicGroups.length) return [];
+  return getAllCivicPlaces().filter((p) => state.activeCivicGroups.includes(p.groupId));
+}
+
+function civicToPlace(item) {
+  const grp = getCivicGroup(item.groupId);
+  const parts = [];
+  if (item.address) parts.push(`Địa chỉ: ${item.address}`);
+  if (item.phone) parts.push(`SĐT/Hotline: ${item.phone}`);
+  if (item.desc) parts.push(item.desc);
+  return {
+    id: item.id,
+    icon: grp.icon,
+    name: item.name,
+    tag: `${grp.name.toUpperCase()}`,
+    lat: item.lat,
+    lng: item.lng,
+    zoom: 17,
+    closeZoom: 19,
+    phone: item.phone || item.hotline || "",
+    desc: parts.join(" · ")
+  };
+}
+
+function toggleCivicGroup(groupId) {
+  const exists = state.activeCivicGroups.includes(groupId);
+  if (exists) state.activeCivicGroups = state.activeCivicGroups.filter((id) => id !== groupId);
+  else state.activeCivicGroups = [...state.activeCivicGroups, groupId];
+  saveJson(STORAGE_KEYS.civicLayers, state.activeCivicGroups);
+  renderCivicControls();
+  renderCivicLayer();
+  const grp = getCivicGroup(groupId);
+  showToast(exists ? `Đã tắt lớp ${grp.name}` : `Đã bật lớp ${grp.icon} ${grp.name}`);
+}
+
+function renderCivicControls() {
+  const activeCount = state.activeCivicGroups.length;
+  el.civicCountBadge.textContent = activeCount > 0 ? ` (${activeCount})` : "";
+  el.btnCivic.classList.toggle("active", activeCount > 0 || !el.civicPanel.classList.contains("hidden"));
+
+  // 1. Grid 6 thẻ trong civicPanel
+  el.civicToggleGrid.innerHTML = "";
+  const allCivic = getAllCivicPlaces();
+  CIVIC_GROUPS.forEach((grp) => {
+    const on = state.activeCivicGroups.includes(grp.id);
+    const cnt = allCivic.filter((p) => p.groupId === grp.id).length;
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = `civic-toggle-card ${on ? "active" : ""}`;
+    card.innerHTML = `
+      <span class="civic-ico" style="background:${grp.color}">${grp.icon}</span>
+      <div><strong>${grp.name}</strong><small>${cnt} điểm · ${on ? "Đang bật" : "Đang tắt"}</small></div>
+    `;
+    card.addEventListener("click", () => toggleCivicGroup(grp.id));
+    el.civicToggleGrid.appendChild(card);
+  });
+
+  // 2. Chip nhanh trong layersPanel
+  el.layersCivicQuickRow.innerHTML = "";
+  CIVIC_GROUPS.forEach((grp) => {
+    const on = state.activeCivicGroups.includes(grp.id);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `filter-chip ${on ? "active" : ""}`;
+    chip.textContent = `${grp.icon} ${grp.short}`;
+    chip.addEventListener("click", () => toggleCivicGroup(grp.id));
+    el.layersCivicQuickRow.appendChild(chip);
+  });
+}
+
+function renderCivicLayer() {
+  civicLayer.clearLayers();
+  const activeList = getActiveCivicPlaces();
+
+  activeList.forEach((item) => {
+    const grp = getCivicGroup(item.groupId);
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="civic-marker" style="background:${grp.color}e6;border-color:#ffffff"><span>${grp.icon}</span><span>${item.name.slice(0, 15)}</span></div>`,
+      iconSize: [120, 24],
+      iconAnchor: [60, 24]
+    });
+    L.marker([item.lat, item.lng], { icon })
+      .addTo(civicLayer)
+      .on("click", () => focusPlace(civicToPlace(item), true));
+  });
+
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.syncCivicMarkers(activeList, getCivicGroup, (item) => focusPlace(civicToPlace(item), true));
+  }
+
+  // Danh sách cơ quan gần tâm nhất trong civicPanel
+  el.civicNearbyList.innerHTML = "";
+  if (!activeList.length) {
+    el.civicNearbyList.innerHTML = '<p class="backup-hint">Chạm vào một hoặc nhiều nhóm bên trên (Công an, UBND, Y tế…) để hiển thị trực tiếp lên ảnh vệ tinh.</p>';
+    return;
+  }
+
+  const center = getCurrentCenter();
+  activeList
+    .map((item) => ({ item, dist: haversineMeters(center.lat, center.lng, item.lat, item.lng) }))
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 20)
+    .forEach(({ item, dist }) => {
+      const grp = getCivicGroup(item.groupId);
+      const row = document.createElement("div");
+      row.className = "crm-item";
+      row.innerHTML = `
+        <button type="button" class="crm-item-main">
+          <strong><span>${grp.icon}</span> ${item.name}</strong>
+          <span>${item.address || grp.name} · Cách ${formatDistance(dist)}</span>
+        </button>
+        <div class="crm-item-btns">
+          <button type="button" class="ghost-icon sm" data-cact="3d" title="Bay 3D tới cơ quan">🛸</button>
+        </div>
+      `;
+      row.querySelector(".crm-item-main").addEventListener("click", () => {
+        closePanels();
+        focusPlace(civicToPlace(item), true);
+      });
+      row.querySelector('[data-cact="3d"]').addEventListener("click", () => {
+        closePanels();
+        fly3DToPlace(civicToPlace(item));
+      });
+      el.civicNearbyList.appendChild(row);
+    });
+}
+
+async function scanExtraCivicFromOsm() {
+  const groups = state.activeCivicGroups.length ? state.activeCivicGroups : ["police", "ubnd", "health"];
+  if (!state.activeCivicGroups.length) {
+    state.activeCivicGroups = [...groups];
+    saveJson(STORAGE_KEYS.civicLayers, state.activeCivicGroups);
+    renderCivicControls();
+  }
+  el.btnCivicScanOsm.textContent = "⏳ Đang quét OSM…";
+  const extras = await fetchOsmCivicExtras(getCurrentCenter(), groups, 6000);
+  el.btnCivicScanOsm.textContent = "🔄 Quét thêm OSM";
+  if (!extras) {
+    showToast("Máy chủ OSM đang bận — đang hiển thị dữ liệu cơ quan TP. Cà Mau có sẵn");
+    return;
+  }
+
+  const existingKeys = new Set(getAllCivicPlaces().map((p) => `${p.name.toLowerCase()}|${p.lat.toFixed(3)}|${p.lng.toFixed(3)}`));
+  let added = 0;
+  extras.forEach((item) => {
+    const k = `${item.name.toLowerCase()}|${item.lat.toFixed(3)}|${item.lng.toFixed(3)}`;
+    if (!existingKeys.has(k)) {
+      state.civicOsmExtras.push(item);
+      existingKeys.add(k);
+      added++;
+    }
+  });
+  renderCivicControls();
+  renderCivicLayer();
+  showToast(added > 0 ? `Đã quét bổ sung thêm ${added} trụ sở từ OpenStreetMap!` : "Đã cập nhật đầy đủ các trụ sở trong vùng đang xem");
 }
 
 function buildCorridors() {
@@ -1884,6 +2073,7 @@ function openDetailCard(place) {
   el.btnDetailStreetView.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${place.lat.toFixed(6)},${place.lng.toFixed(6)}`;
 
   if (place.isCustomer && place.customerData) {
+    el.btnDetailQuickPhone.classList.add("hidden");
     const c = place.customerData;
     const zaloPhone = normalizePhoneForZalo(c.phone);
     el.detailCrmActions.classList.remove("hidden");
@@ -1907,6 +2097,13 @@ function openDetailCard(place) {
     el.detailCrmActions.classList.add("hidden");
     el.detailCheckinHistory.classList.add("hidden");
     el.detailPhotoStrip.classList.add("hidden");
+    if (place.phone) {
+      el.btnDetailQuickPhone.href = `tel:${String(place.phone).replace(/\s+/g, "")}`;
+      el.btnDetailQuickPhone.textContent = `📞 ${place.phone}`;
+      el.btnDetailQuickPhone.classList.remove("hidden");
+    } else {
+      el.btnDetailQuickPhone.classList.add("hidden");
+    }
   }
   el.detailCard.classList.remove("hidden");
 }
@@ -2005,6 +2202,7 @@ async function handleSearch(ev) {
   const q = el.searchInput.value.trim(); if (!q) { renderSearchSuggestions(""); return; }
   const normalized = q.toLowerCase();
   const crmHits = state.crmUnlocked ? state.customers.filter((c) => c.name.toLowerCase().includes(normalized) || (c.phone || "").toLowerCase().includes(normalized) || (c.address || "").toLowerCase().includes(normalized)).map(customerToPlace) : [];
+  const civicHits = getAllCivicPlaces().filter((p) => p.name.toLowerCase().includes(normalized) || (p.address || "").toLowerCase().includes(normalized)).map(civicToPlace);
   const localHits = getAllPlaces().filter((p) => p.name.toLowerCase().includes(normalized) || (p.shortName || "").toLowerCase().includes(normalized));
   el.searchResults.innerHTML = '<div class="search-item"><span>Đang tìm tại Cà Mau…</span></div>';
   let remoteHits = [];
@@ -2012,7 +2210,7 @@ async function handleSearch(ev) {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=vn&viewbox=104.65,9.45,105.45,8.55&q=${encodeURIComponent(q + " Cà Mau")}`, { headers: { "Accept-Language": "vi" } });
     if (res.ok) remoteHits = (await res.json()).map((item, idx) => ({ id: `osm_${idx}_${item.place_id}`, icon: "🔎", name: item.display_name.split(",")[0], tag: "KẾT QUẢ TÌM KIẾM", lat: parseFloat(item.lat), lng: parseFloat(item.lon), zoom: 17, closeZoom: 19, desc: item.display_name }));
   } catch {}
-  const combined = [...crmHits, ...localHits, ...remoteHits];
+  const combined = [...civicHits, ...crmHits, ...localHits, ...remoteHits];
   el.searchResults.innerHTML = "";
   if (!combined.length) { el.searchResults.innerHTML = '<div class="search-item"><span>Không tìm thấy kết quả phù hợp.</span></div>'; return; }
   combined.slice(0, 8).forEach((place) => {
@@ -2024,7 +2222,7 @@ async function handleSearch(ev) {
 
 function renderSearchSuggestions(filterText) {
   const q = filterText.trim().toLowerCase();
-  const pool = [...(state.crmUnlocked ? state.customers.map(customerToPlace) : []), ...getAllPlaces()];
+  const pool = [...getAllCivicPlaces().map(civicToPlace), ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []), ...getAllPlaces()];
   el.searchResults.innerHTML = "";
   pool.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q)).slice(0, 6).forEach((place) => {
     const item = document.createElement("button"); item.type = "button"; item.className = "search-item";
@@ -2034,8 +2232,9 @@ function renderSearchSuggestions(filterText) {
 }
 
 function closePanels() {
-  el.searchPanel.classList.add("hidden"); el.layersPanel.classList.add("hidden"); el.weatherPanel.classList.add("hidden"); el.crmPanel.classList.add("hidden");
+  el.searchPanel.classList.add("hidden"); el.layersPanel.classList.add("hidden"); el.weatherPanel.classList.add("hidden"); el.crmPanel.classList.add("hidden"); el.civicPanel.classList.add("hidden");
   el.btnSearch.classList.remove("active"); el.btnLayers.classList.remove("active"); el.btnWeather.classList.remove("active"); el.btnCrm.classList.remove("active");
+  el.btnCivic.classList.toggle("active", state.activeCivicGroups.length > 0);
 }
 
 function toggleCleanView(next) { state.cleanView = typeof next === "boolean" ? next : !state.cleanView; el.app.classList.toggle("clean-view", state.cleanView); el.btnRestoreHud.classList.toggle("hidden", !state.cleanView); }
@@ -2085,6 +2284,34 @@ function bindEvents() {
   /* Weather */
   el.btnWeather.addEventListener("click", () => { const open = el.weatherPanel.classList.contains("hidden"); closePanels(); if (open) { el.weatherPanel.classList.remove("hidden"); el.btnWeather.classList.add("active"); } });
   el.btnCloseWeather.addEventListener("click", closePanels);
+
+  /* Civic Layers (Công an, UBND, Tòa án, Y tế, Trường học, Tiện ích công) */
+  el.btnCivic.addEventListener("click", () => {
+    const open = el.civicPanel.classList.contains("hidden");
+    closePanels();
+    if (open) {
+      el.civicPanel.classList.remove("hidden");
+      el.btnCivic.classList.add("active");
+      renderCivicControls();
+      renderCivicLayer();
+    }
+  });
+  el.btnCloseCivic.addEventListener("click", closePanels);
+  el.btnCivicAllOn.addEventListener("click", () => {
+    state.activeCivicGroups = CIVIC_GROUPS.map((g) => g.id);
+    saveJson(STORAGE_KEYS.civicLayers, state.activeCivicGroups);
+    renderCivicControls();
+    renderCivicLayer();
+    showToast("Đã bật tất cả 6 lớp cơ quan & công cộng");
+  });
+  el.btnCivicAllOff.addEventListener("click", () => {
+    state.activeCivicGroups = [];
+    saveJson(STORAGE_KEYS.civicLayers, state.activeCivicGroups);
+    renderCivicControls();
+    renderCivicLayer();
+    showToast("Đã tắt tất cả lớp cơ quan");
+  });
+  el.btnCivicScanOsm.addEventListener("click", scanExtraCivicFromOsm);
 
   /* CRM Panel */
   el.btnCrm.addEventListener("click", () => {

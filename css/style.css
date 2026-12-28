@@ -102,7 +102,29 @@ html, body {
 .tool-chip.active { background: rgba(14, 165, 233, 0.88); border-color: #7dd3fc; color: #fff; }
 .tool-chip.crm-chip { border-color: rgba(168, 85, 247, 0.55); color: #f3e8ff; }
 .tool-chip.crm-chip.active { background: #7e22ce; border-color: #d8b4fe; }
+.tool-chip.civic-chip { border-color: rgba(248, 113, 113, 0.55); color: #fee2e2; }
+.tool-chip.civic-chip.active { background: #b91c1c; border-color: #fca5a5; color: #fff; }
 .tool-chip.pwa-chip { border-color: rgba(52, 211, 153, 0.6); color: #a7f3d0; }
+
+/* Civic Layers Panel & Markers */
+.civic-panel { max-height: calc(100% - 140px); overflow-y: auto; margin-left: 0; max-width: 410px; }
+.civic-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+.civic-toggle-card {
+  text-align: left; padding: 8px 9px; border-radius: var(--radius-md);
+  border: 1px solid rgba(148, 197, 255, 0.2); background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main); cursor: pointer; display: flex; align-items: center; gap: 7px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.civic-toggle-card.active { background: rgba(37, 99, 235, 0.22); border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3); }
+.civic-ico { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; color: #fff; }
+.civic-toggle-card strong { display: block; font-size: 11.5px; line-height: 1.2; }
+.civic-toggle-card small { display: block; font-size: 10px; color: var(--text-sub); margin-top: 1px; }
+
+.civic-marker {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 999px;
+  color: #fff; border: 1.6px solid #fff; font-size: 10.5px; font-weight: 700; white-space: nowrap;
+  cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
 .due-pill { font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: #ef4444; color: #fff; }
 
 /* CRM Panel, Zones, Isochrone & Photos */

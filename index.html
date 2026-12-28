@@ -116,6 +116,7 @@
       </div>
 
       <div class="quick-tools-row" id="quickToolsRow">
+        <button id="btnCivic" class="tool-chip civic-chip" type="button">🏛 Cơ quan<span id="civicCountBadge"></span></button>
         <button id="btnCrm" class="tool-chip crm-chip" type="button">
           <span id="crmLockIcon">👥</span> Khách (<span id="crmCountBadge">0</span>)
           <span id="crmDuePill" class="due-pill hidden">⏰ 0</span>
@@ -129,6 +130,21 @@
         <button id="btnInstallPwa" class="tool-chip pwa-chip hidden" type="button">📲 Cài App</button>
       </div>
     </header>
+
+    <!-- Bảng Tùy chọn Lớp Cơ quan (Công an, UBND, Tòa án, Y tế, Trường học, Điện lực/Thuế/Bưu điện) -->
+    <section id="civicPanel" class="floating-panel civic-panel hidden" aria-label="Lớp hiển thị cơ quan hành chính và công cộng">
+      <div class="panel-header">
+        <h2>Lớp Cơ Quan & Công Cộng</h2>
+        <button type="button" id="btnCloseCivic" class="ghost-icon sm" aria-label="Đóng">✕</button>
+      </div>
+      <div id="civicToggleGrid" class="civic-grid"></div>
+      <div class="strip-actions top-mini">
+        <button id="btnCivicAllOn" type="button" class="mini-btn accent">Bật tất cả</button>
+        <button id="btnCivicAllOff" type="button" class="mini-btn">Tắt hết</button>
+        <button id="btnCivicScanOsm" type="button" class="mini-btn dir-link">🔄 Quét thêm OSM</button>
+      </div>
+      <div id="civicNearbyList" class="crm-list sm-list"></div>
+    </section>
 
     <!-- Bảng Quản lý Khách hàng & GIS Thị trường v6 -->
     <section id="crmPanel" class="floating-panel crm-panel hidden" aria-label="Quản lý khách hàng và địa bàn">
@@ -423,6 +439,11 @@
       </div>
       <div id="filterGrid" class="chip-row"></div>
 
+      <div class="panel-header sub">
+        <h2>Lớp Cơ Quan (Công an, UBND…)</h2>
+      </div>
+      <div id="layersCivicQuickRow" class="chip-row"></div>
+
       <div class="panel-toggle-row">
         <label class="toggle-item"><input type="checkbox" id="chkMarkers" checked /><span>Mốc địa danh</span></label>
         <label class="toggle-item"><input type="checkbox" id="chkCustomers" checked /><span>Mốc khách hàng</span></label>
@@ -505,6 +526,7 @@
           <span id="detailCoords">9.1768° N, 105.1524° E</span> · 📋
         </button>
         <div class="detail-btns">
+          <a id="btnDetailQuickPhone" class="mini-btn ok-btn hidden" href="#">📞 Gọi</a>
           <button id="btnDetailFly3D" type="button" class="mini-btn accent" title="Bay 3D & Xoay 360°">🛸 Bay 3D</button>
           <a id="btnDetailStreetView" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer">👁 Street View</a>
           <a id="btnDetailDirections" class="mini-btn dir-link" href="#" target="_blank" rel="noopener noreferrer">↗ Chỉ đường</a>

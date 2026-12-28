@@ -105,6 +105,7 @@ export class Satellite3DController {
     this.markers = [];
     this.poiMarkers = [];
     this.crmMarkers = [];
+    this.civicMarkers = [];
     this.pendingRouteLatLng = null;
   }
 
@@ -332,6 +333,27 @@ export class Satellite3DController {
         .setLngLat([cust.lng, cust.lat])
         .addTo(this.map);
       this.crmMarkers.push(marker);
+    });
+  }
+
+  syncCivicMarkers(places, getGroupFn, onSelect) {
+    this.civicMarkers.forEach((m) => m.remove());
+    this.civicMarkers = [];
+    if (!this.map || !places.length) return;
+    places.forEach((item) => {
+      const grp = getGroupFn(item.groupId);
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "civic-marker";
+      node.style.borderColor = grp.color;
+      node.style.background = `${grp.color}e6`;
+      node.innerHTML = `<span>${grp.icon}</span><span class="civic-txt">${item.name.slice(0, 15)}</span>`;
+      node.title = `${item.name} (${grp.name})`;
+      node.addEventListener("click", (ev) => { ev.stopPropagation(); if (onSelect) onSelect(item); });
+      const marker = new window.maplibregl.Marker({ element: node, anchor: "bottom" })
+        .setLngLat([item.lng, item.lat])
+        .addTo(this.map);
+      this.civicMarkers.push(marker);
     });
   }
 
