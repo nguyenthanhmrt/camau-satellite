@@ -85,6 +85,7 @@ import {
 import {
   POI_LAYERS,
   detectPoiLayerIntent,
+  discoverAllCategoriesInBounds,
   fetchMultiPoiLayers,
   getPoiLayer,
   searchUniversalOnline
@@ -101,6 +102,7 @@ const STORAGE_KEYS = {
   zones: "camau_sat_zones_v6",
   civicLayers: "camau_sat_civic_layers_v6",
   poiLayers: "camau_sat_poi_layers_v10",
+  autoScanPoi: "camau_sat_autoscan_v11",
   recentPlaces: "camau_sat_recent_v9"
 };
 
@@ -180,6 +182,10 @@ const state = {
   zones: loadJsonArray(STORAGE_KEYS.zones),
   activeCivicGroups: loadJsonArray(STORAGE_KEYS.civicLayers),
   activePoiLayers: loadJsonArray(STORAGE_KEYS.poiLayers),
+  discoveredPoiItems: [],
+  discoveredCounts: {},
+  lastPoiScanCenter: null,
+  autoScanPoi: localStorage.getItem(STORAGE_KEYS.autoScanPoi) === "1",
   civicOsmExtras: [],
   recentPlaces: loadJsonArray(STORAGE_KEYS.recentPlaces)
 };
@@ -336,6 +342,8 @@ const el = {
   btnRadar: document.getElementById("btnRadar"),
   btnPoi: document.getElementById("btnPoi"),
   poiCountBadge: document.getElementById("poiCountBadge"),
+  btnScanThisArea: document.getElementById("btnScanThisArea"),
+  btnDiscoverArea: document.getElementById("btnDiscoverArea"),
   btnPoiRefresh: document.getElementById("btnPoiRefresh"),
   btnPoiClearAll: document.getElementById("btnPoiClearAll"),
   btnSwipe: document.getElementById("btnSwipe"),
@@ -394,7 +402,10 @@ const el = {
   layersPanel: document.getElementById("layersPanel"),
   btnCloseLayers: document.getElementById("btnCloseLayers"),
   btnLayersResetAux: document.getElementById("btnLayersResetAux"),
-  btnLayersRescanPoi: document.getElementById("btnLayersRescanPoi"),
+  btnLayersDiscover: document.getElementById("btnLayersDiscover"),
+  layersPoiFilter: document.getElementById("layersPoiFilter"),
+  btnLayersEnableDiscovered: document.getElementById("btnLayersEnableDiscovered"),
+  chkAutoScanPoi: document.getElementById("chkAutoScanPoi"),
   layersPoiQuickRow: document.getElementById("layersPoiQuickRow"),
   basemapGrid: document.getElementById("basemapGrid"),
   filterGrid: document.getElementById("filterGrid"),
@@ -433,6 +444,7 @@ const el = {
   btnCloseDetail: document.getElementById("btnCloseDetail"),
   btnCopyDetailCoord: document.getElementById("btnCopyDetailCoord"),
   btnDetailQuickPhone: document.getElementById("btnDetailQuickPhone"),
+  btnDetailSaveAsCrm: document.getElementById("btnDetailSaveAsCrm"),
   btnDetailNavigate: document.getElementById("btnDetailNavigate"),
   btnDetailFly3D: document.getElementById("btnDetailFly3D"),
   btnDetailStreetView: document.getElementById("btnDetailStreetView"),
@@ -520,6 +532,7 @@ let gpsLayer;
 let toastTimer = null;
 let telemetryRaf = null;
 let navOnlineTimer = null;
+let autoScanTimer = null;
 let navLastPos = null;
 let navPreAlertStepIdx = -1;
 let markerMap = new Map();
@@ -696,7 +709,13 @@ function initMap() {
   applyFilter(state.filterId, false);
 
   map.on("movestart zoomstart", () => { el.app.classList.add("is-moving"); });
-  map.on("moveend zoomend", () => { el.app.classList.remove("is-moving"); });
+  map.on("moveend zoomend", () => {
+    el.app.classList.remove("is-moving");
+    if (state.activePoiLayers.length) {
+      renderPoiMarkersOnMap();
+      handleMapMovedForPoi();
+    }
+  });
   map.on("move zoom resize", () => {
     if (telemetryRaf) return;
     telemetryRaf = requestAnimationFrame(() => {
@@ -722,6 +741,7 @@ function initMap() {
   renderFilterOptions();
   renderSwipeSelect();
   renderPoiCategories();
+  if (el.chkAutoScanPoi) el.chkAutoScanPoi.checked = state.autoScanPoi;
   renderSearchQuickChips();
   initCrmUI();
   renderZoneColorPicker();
@@ -1610,35 +1630,67 @@ function renderPoiCategories() {
   if (el.poiCountBadge) el.poiCountBadge.textContent = activeCount > 0 ? ` (${activeCount})` : "";
   el.btnPoi.classList.toggle("active", activeCount > 0 || state.poiActive);
 
-  // 1. Thanh chip multi-toggle trên poiBar
+  // Sắp xếp ưu tiên hạng mục đang bật hoặc có dữ liệu tự quét lên trước trên thanh ngang
+  const sortedForBar = [...POI_LAYERS].sort((a, b) => {
+    const aOn = state.activePoiLayers.includes(a.id) ? 1 : 0;
+    const bOn = state.activePoiLayers.includes(b.id) ? 1 : 0;
+    if (aOn !== bOn) return bOn - aOn;
+    return (state.discoveredCounts[b.id] || 0) - (state.discoveredCounts[a.id] || 0);
+  });
+
   el.poiCategoryRow.innerHTML = "";
   const fragBar = document.createDocumentFragment();
-  POI_LAYERS.forEach((cat) => {
+  sortedForBar.forEach((cat) => {
     const on = state.activePoiLayers.includes(cat.id);
+    const cnt = state.discoveredCounts[cat.id];
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `poi-cat-btn ${on ? "active" : ""}`;
     if (on) btn.style.borderColor = cat.color;
-    btn.textContent = `${cat.icon} ${cat.short}`;
+    btn.innerHTML = `${cat.icon} ${cat.short}${cnt ? `<span class="poi-count-tag">${cnt}</span>` : ""}`;
     btn.addEventListener("click", () => togglePoiLayer(cat.id));
     fragBar.appendChild(btn);
   });
   el.poiCategoryRow.appendChild(fragBar);
 
-  // 2. Đồng bộ sang Trung tâm Lớp Hiển Thị (layersPanel)
+  // Đồng bộ theo 4 nhóm rõ ràng trong Trung tâm Lớp Hiển Thị (có lọc nhanh 21 hạng mục)
   if (el.layersPoiQuickRow) {
+    const filterQ = normalizeVi(el.layersPoiFilter ? el.layersPoiFilter.value : "");
     el.layersPoiQuickRow.innerHTML = "";
+    const groups = [...new Set(POI_LAYERS.map((l) => l.group))];
     const fragHub = document.createDocumentFragment();
-    POI_LAYERS.forEach((cat) => {
-      const on = state.activePoiLayers.includes(cat.id);
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = `filter-chip ${on ? "active" : ""}`;
-      chip.textContent = `${cat.icon} ${cat.short}`;
-      chip.addEventListener("click", () => togglePoiLayer(cat.id));
-      fragHub.appendChild(chip);
+    groups.forEach((gName) => {
+      const members = POI_LAYERS.filter((cat) => {
+        if (cat.group !== gName) return false;
+        if (!filterQ) return true;
+        return matchVi(`${cat.label} ${cat.short} ${(cat.keywords || []).join(" ")}`, filterQ);
+      });
+      if (!members.length) return;
+      const box = document.createElement("div");
+      const title = document.createElement("div");
+      title.className = "layers-poi-group-title";
+      title.textContent = gName;
+      const row = document.createElement("div");
+      row.className = "chip-row";
+      members.forEach((cat) => {
+        const on = state.activePoiLayers.includes(cat.id);
+        const cnt = state.discoveredCounts[cat.id];
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = `filter-chip ${on ? "active" : ""}`;
+        chip.innerHTML = `${cat.icon} ${cat.short}${cnt ? `<span class="poi-count-tag">${cnt}</span>` : ""}`;
+        chip.addEventListener("click", () => togglePoiLayer(cat.id));
+        row.appendChild(chip);
+      });
+      box.appendChild(title);
+      box.appendChild(row);
+      fragHub.appendChild(box);
     });
-    el.layersPoiQuickRow.appendChild(fragHub);
+    if (!fragHub.childNodes.length) {
+      el.layersPoiQuickRow.innerHTML = '<p class="backup-hint">Không có hạng mục nào khớp từ khóa lọc.</p>';
+    } else {
+      el.layersPoiQuickRow.appendChild(fragHub);
+    }
   }
 }
 
@@ -1652,6 +1704,174 @@ function togglePoi(force) {
     if (state.swipeActive) toggleSwipe(false);
     if (state.radarActive) toggleRadar(false);
     if (state.measureActive) toggleMeasure(false);
+    // Nếu lần đầu mở mà chưa tự quét vùng hiện tại -> tự động quét & liệt kê ngay!
+    if (!state.discoveredPoiItems.length) {
+      discoverCurrentAreaCategories(state.activePoiLayers.length === 0, false);
+    }
+  }
+}
+
+/* Tự quét khung bản đồ hiện tại & tự liệt kê số lượng cho đủ 21 hạng mục */
+async function discoverCurrentAreaCategories(autoEnableFound = false, forceRefresh = false) {
+  const center = getCurrentCenter();
+  const bounds = !state.is3D && map ? map.getBounds() : null;
+  el.poiStatus.textContent = "🔎 Đang tự quét & liệt kê toàn bộ hạng mục trong khu vực…";
+  el.btnScanThisArea.classList.add("hidden");
+
+  const res = await discoverAllCategoriesInBounds(bounds, center, forceRefresh);
+  if (!res) {
+    el.poiStatus.textContent = "Máy chủ OSM đang bận — bấm 🔄 để thử lại";
+    showToast("Máy chủ Overpass OSM tạm bận");
+    return;
+  }
+
+  state.discoveredPoiItems = res.items;
+  state.discoveredCounts = res.countsByLayer;
+  state.lastPoiScanCenter = { lat: center.lat, lng: center.lng };
+
+  const foundLayerIds = Object.keys(res.countsByLayer).filter((id) => res.countsByLayer[id] > 0);
+  if (autoEnableFound && foundLayerIds.length) {
+    // Ưu tiên bật sẵn tối đa 6 hạng mục phổ biến nhất có trong vùng nếu user bấm "Tự quét"
+    const topIds = foundLayerIds
+      .sort((a, b) => (res.countsByLayer[b] || 0) - (res.countsByLayer[a] || 0))
+      .slice(0, 6);
+    state.activePoiLayers = [...new Set([...state.activePoiLayers, ...topIds])];
+    saveJson(STORAGE_KEYS.poiLayers, state.activePoiLayers);
+  }
+
+  renderPoiCategories();
+  syncPoiItemsFromPool();
+  showToast(`Đã tự liệt kê ${res.items.length} địa điểm thuộc ${foundLayerIds.length}/21 hạng mục trong vùng!`, 3200);
+}
+
+function syncPoiItemsFromPool() {
+  if (!state.activePoiLayers.length) { clearPoiMarkersOnly(); return; }
+  const activeSet = new Set(state.activePoiLayers);
+  const center = getCurrentCenter();
+  const pool = state.discoveredPoiItems.length ? state.discoveredPoiItems : state.poiItems;
+  const filtered = pool
+    .filter((it) => activeSet.has(it.layerId))
+    .map((it) => ({ ...it, dist: haversineMeters(center.lat, center.lng, it.lat, it.lng) }))
+    .sort((a, b) => a.dist - b.dist);
+
+  state.poiItems = filtered;
+  renderPoiMarkersOnMap();
+  renderPoiResultCards(filtered);
+}
+
+/* Xử lý bản đồ 60fps: Cắt tỉa khung nhìn (Viewport Culling) + Gom cụm thông minh (Screen-Space Clustering) */
+function renderPoiMarkersOnMap() {
+  poiLayer.clearLayers();
+  const items = state.poiItems || [];
+  if (!items.length || !state.activePoiLayers.length) {
+    if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], "#38bdf8", null);
+    return;
+  }
+
+  const zoom = map ? map.getZoom() : 14;
+  const viewBounds = map ? map.getBounds().pad(0.22) : null;
+  const visible = viewBounds
+    ? items.filter((p) => viewBounds.contains([p.lat, p.lng]))
+    : items;
+
+  if (zoom <= 16 && visible.length > 14 && map) {
+    const thresholdPx = zoom <= 13 ? 46 : 40;
+    const clusters = [];
+    for (let i = 0; i < visible.length; i++) {
+      const p = visible[i];
+      const pt = map.latLngToLayerPoint([p.lat, p.lng]);
+      let matched = null;
+      for (let j = 0; j < clusters.length; j++) {
+        const c = clusters[j];
+        if (Math.hypot(c.px - pt.x, c.py - pt.y) < thresholdPx) { matched = c; break; }
+      }
+      if (matched) matched.items.push(p);
+      else clusters.push({ px: pt.x, py: pt.y, items: [p] });
+    }
+
+    clusters.forEach((c) => {
+      if (c.items.length === 1) {
+        const poi = c.items[0];
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="poi-marker" style="background:${poi.color}">${poi.icon}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+        L.marker([poi.lat, poi.lng], { icon }).addTo(poiLayer).on("click", () => focusPlace(poi, true));
+      } else {
+        const avgLat = c.items.reduce((s, it) => s + it.lat, 0) / c.items.length;
+        const avgLng = c.items.reduce((s, it) => s + it.lng, 0) / c.items.length;
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="poi-cluster" title="Chạm để phóng to ${c.items.length} địa điểm">${c.items.length}</div>`,
+          iconSize: [34, 34],
+          iconAnchor: [17, 17]
+        });
+        L.marker([avgLat, avgLng], { icon })
+          .addTo(poiLayer)
+          .on("click", () => map.flyTo([avgLat, avgLng], Math.min(18, zoom + 2), { duration: 0.55 }));
+      }
+    });
+  } else {
+    const showLabel = zoom >= 18;
+    visible.slice(0, 140).forEach((poi) => {
+      const html = showLabel
+        ? `<div class="poi-marker-labeled" style="background:${poi.color}eb"><span>${poi.icon}</span><span>${poi.name.slice(0, 16)}</span></div>`
+        : `<div class="poi-marker" style="background:${poi.color}">${poi.icon}</div>`;
+      const icon = L.divIcon({
+        className: "",
+        html,
+        iconSize: showLabel ? [110, 24] : [24, 24],
+        iconAnchor: showLabel ? [55, 12] : [12, 12]
+      });
+      L.marker([poi.lat, poi.lng], { icon }).addTo(poiLayer).on("click", () => focusPlace(poi, true));
+    });
+  }
+
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.syncPoiMarkers(items.slice(0, 90), "#38bdf8", (poi) => focusPlace(poi, true));
+  }
+}
+
+function renderPoiResultCards(items) {
+  el.poiResultStrip.innerHTML = "";
+  if (!items.length) {
+    const names = state.activePoiLayers.map((id) => getPoiLayer(id).short).slice(0, 4).join(", ");
+    el.poiStatus.textContent = `Chưa thấy ${names || "địa điểm"} trong khung này (bấm 🔎 Tự quét hoặc kéo sang khu dân cư)`;
+    el.poiResultStrip.classList.add("hidden");
+    return;
+  }
+  el.poiStatus.textContent = `Đang hiện ${items.length} điểm (${state.activePoiLayers.length} hạng mục bật · tự gom cụm)`;
+  const frag = document.createDocumentFragment();
+  items.slice(0, 32).forEach((poi) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "poi-card";
+    card.innerHTML = `<strong>${poi.icon} ${poi.name}</strong><span>Cách ${formatDistance(poi.dist)}</span>`;
+    card.addEventListener("click", () => focusPlace(poi, true));
+    frag.appendChild(card);
+  });
+  el.poiResultStrip.appendChild(frag);
+  el.poiResultStrip.classList.remove("hidden");
+}
+
+function handleMapMovedForPoi() {
+  if (!state.activePoiLayers.length || state.navLiveActive) {
+    el.btnScanThisArea.classList.add("hidden");
+    return;
+  }
+  const c = getCurrentCenter();
+  const moved = state.lastPoiScanCenter
+    ? haversineMeters(c.lat, c.lng, state.lastPoiScanCenter.lat, state.lastPoiScanCenter.lng)
+    : 9999;
+  if (moved > 750) {
+    if (state.autoScanPoi) {
+      clearTimeout(autoScanTimer);
+      autoScanTimer = setTimeout(() => discoverCurrentAreaCategories(false, false), 900);
+    } else {
+      el.btnScanThisArea.classList.remove("hidden");
+    }
   }
 }
 
@@ -1670,20 +1890,34 @@ async function togglePoiLayer(layerId, forceOn = null) {
   const cfg = getPoiLayer(layerId);
   if (!state.activePoiLayers.length) {
     clearPoiMarkersOnly();
-    showToast(`Đã tắt lớp ${cfg.icon} ${cfg.label}`);
+    showToast(`Đã tắt hạng mục ${cfg.icon} ${cfg.label}`);
     return;
   }
-  showToast(nextOn ? `Đang bật lớp ${cfg.icon} ${cfg.label}…` : `Đã tắt lớp ${cfg.icon} ${cfg.label}`);
+
+  // Nếu đã có sẵn dữ liệu tự quét quanh vùng hiện tại -> bật/tắt tức thì 0ms!
+  const c = getCurrentCenter();
+  const isNearCached = state.discoveredPoiItems.length > 0 &&
+    state.lastPoiScanCenter &&
+    haversineMeters(c.lat, c.lng, state.lastPoiScanCenter.lat, state.lastPoiScanCenter.lng) < 1200;
+
+  if (isNearCached) {
+    syncPoiItemsFromPool();
+    showToast(nextOn ? `Đã bật ${cfg.icon} ${cfg.label}` : `Đã tắt ${cfg.icon} ${cfg.label}`);
+    return;
+  }
+
+  showToast(nextOn ? `Đang quét ${cfg.icon} ${cfg.label}…` : `Đã tắt ${cfg.icon} ${cfg.label}`);
   await refreshActivePoiLayers(false);
 }
 
 function clearPoiMarkersOnly() {
   poiLayer.clearLayers();
   state.poiItems = [];
+  el.btnScanThisArea.classList.add("hidden");
   if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], "#38bdf8", null);
   el.poiResultStrip.classList.add("hidden");
   el.poiResultStrip.innerHTML = "";
-  el.poiStatus.textContent = "Bật một hoặc nhiều lớp cùng lúc quanh tâm";
+  el.poiStatus.textContent = 'Bấm "🔎 Tự quét" hoặc chọn từng hạng mục bên dưới';
 }
 
 function clearAllPoiLayers(notify = true) {
@@ -1691,59 +1925,36 @@ function clearAllPoiLayers(notify = true) {
   saveJson(STORAGE_KEYS.poiLayers, []);
   clearPoiMarkersOnly();
   renderPoiCategories();
-  if (notify) showToast("Đã tắt tất cả lớp quán ăn, cafe & tiện ích");
+  if (notify) showToast("Đã tắt tất cả 21 hạng mục địa điểm");
 }
 
 async function refreshActivePoiLayers(forceRefresh = false) {
   if (!state.activePoiLayers.length) { clearPoiMarkersOnly(); return; }
   const center = getCurrentCenter();
-  const radius = getCurrentZoom() <= 13 ? 4000 : 2200;
-  const names = state.activePoiLayers.map((id) => getPoiLayer(id).short).join(", ");
-  el.poiStatus.textContent = `Đang quét ${names} (${(radius / 1000).toFixed(1)} km)…`;
+  const bounds = !state.is3D && map ? map.getBounds() : null;
+  const radius = getCurrentZoom() <= 13 ? 4000 : 2500;
+  const names = state.activePoiLayers.map((id) => getPoiLayer(id).short).slice(0, 4).join(", ");
+  el.poiStatus.textContent = `Đang quét ${names}…`;
+  el.btnScanThisArea.classList.add("hidden");
 
-  const items = await fetchMultiPoiLayers(center, state.activePoiLayers, radius, forceRefresh);
+  const items = await fetchMultiPoiLayers(center, state.activePoiLayers, radius, forceRefresh, bounds);
   if (items === null) {
     el.poiStatus.textContent = "Máy chủ OSM đang bận — bấm 🔄 để thử lại";
     showToast("Máy chủ Overpass OSM tạm bận");
     return;
   }
 
+  state.lastPoiScanCenter = { lat: center.lat, lng: center.lng };
   state.poiItems = items;
-  poiLayer.clearLayers();
-  el.poiResultStrip.innerHTML = "";
+  // Cập nhật đếm tạm cho các lớp vừa quét
+  const nextCounts = { ...state.discoveredCounts };
+  state.activePoiLayers.forEach((id) => { nextCounts[id] = 0; });
+  items.forEach((it) => { nextCounts[it.layerId] = (nextCounts[it.layerId] || 0) + 1; });
+  state.discoveredCounts = nextCounts;
 
-  if (!items.length) {
-    el.poiStatus.textContent = `Chưa thấy ${names} trong ${(radius / 1000).toFixed(1)} km (thử thu nhỏ hoặc chuyển khu vực)`;
-    el.poiResultStrip.classList.add("hidden");
-    if (state.is3D && !state.cssTiltFallback) globe3D.syncPoiMarkers([], "#38bdf8", null);
-    return;
-  }
-
-  el.poiStatus.textContent = `Đang hiện ${items.length} điểm (${state.activePoiLayers.length} lớp đang bật)`;
-  const frag = document.createDocumentFragment();
-  items.forEach((poi) => {
-    const icon = L.divIcon({
-      className: "",
-      html: `<div class="poi-marker" style="background:${poi.color}">${poi.icon}</div>`,
-      iconSize: [24, 24],
-      iconAnchor: [12, 12]
-    });
-    L.marker([poi.lat, poi.lng], { icon }).addTo(poiLayer).on("click", () => focusPlace(poi, true));
-  });
-  items.slice(0, 28).forEach((poi) => {
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "poi-card";
-    card.innerHTML = `<strong>${poi.icon} ${poi.name}</strong><span>Cách ${formatDistance(poi.dist)}</span>`;
-    card.addEventListener("click", () => focusPlace(poi, true));
-    frag.appendChild(card);
-  });
-  el.poiResultStrip.appendChild(frag);
-  el.poiResultStrip.classList.remove("hidden");
-
-  if (state.is3D && !state.cssTiltFallback) {
-    globe3D.syncPoiMarkers(items, "#38bdf8", (poi) => focusPlace(poi, true));
-  }
+  renderPoiCategories();
+  renderPoiMarkersOnMap();
+  renderPoiResultCards(items);
 }
 
 /* ---------- BASEMAPS, FILTERS, SWIPE, MEASURE, RADAR, 3D ---------- */
@@ -2470,6 +2681,7 @@ function openDetailCard(place) {
 
   if (place.isCustomer && place.customerData) {
     el.btnDetailQuickPhone.classList.add("hidden");
+    el.btnDetailSaveAsCrm.classList.add("hidden");
     const c = place.customerData;
     const zaloPhone = normalizePhoneForZalo(c.phone);
     el.detailCrmActions.classList.remove("hidden");
@@ -2493,6 +2705,7 @@ function openDetailCard(place) {
     el.detailCrmActions.classList.add("hidden");
     el.detailCheckinHistory.classList.add("hidden");
     el.detailPhotoStrip.classList.add("hidden");
+    el.btnDetailSaveAsCrm.classList.toggle("hidden", place.id === "overview" || String(place.id || "").startsWith("ward_") || String(place.id || "").startsWith("u64_"));
     if (place.phone) {
       el.btnDetailQuickPhone.href = `tel:${String(place.phone).replace(/\s+/g, "")}`;
       el.btnDetailQuickPhone.textContent = `📞 ${place.phone}`;
@@ -3376,11 +3589,46 @@ function bindEvents() {
   /* Other Tools */
   el.btnPoi.addEventListener("click", () => togglePoi());
   el.btnClosePoi.addEventListener("click", () => togglePoi(false));
-  el.btnPoiRefresh.addEventListener("click", () => refreshActivePoiLayers(true));
+  el.btnDiscoverArea.addEventListener("click", () => discoverCurrentAreaCategories(true, true));
+  el.btnScanThisArea.addEventListener("click", () => discoverCurrentAreaCategories(false, true));
+  el.btnPoiRefresh.addEventListener("click", () => discoverCurrentAreaCategories(false, true));
   el.btnPoiClearAll.addEventListener("click", () => clearAllPoiLayers(true));
-  el.btnLayersRescanPoi.addEventListener("click", () => {
-    if (!state.activePoiLayers.length) { showToast("Hãy bật ít nhất 1 lớp quán/tiện ích bên dưới trước"); return; }
-    refreshActivePoiLayers(true);
+  el.btnLayersDiscover.addEventListener("click", () => discoverCurrentAreaCategories(true, true));
+  el.layersPoiFilter.addEventListener("input", debounce(renderPoiCategories, 120));
+  el.btnLayersEnableDiscovered.addEventListener("click", async () => {
+    const found = Object.keys(state.discoveredCounts).filter((id) => state.discoveredCounts[id] > 0);
+    if (!found.length) {
+      await discoverCurrentAreaCategories(true, false);
+      return;
+    }
+    state.activePoiLayers = [...found];
+    saveJson(STORAGE_KEYS.poiLayers, state.activePoiLayers);
+    renderPoiCategories();
+    syncPoiItemsFromPool();
+    showToast(`Đã bật toàn bộ ${found.length} hạng mục có dữ liệu trong khu vực!`);
+  });
+  el.chkAutoScanPoi.addEventListener("change", () => {
+    state.autoScanPoi = el.chkAutoScanPoi.checked;
+    localStorage.setItem(STORAGE_KEYS.autoScanPoi, state.autoScanPoi ? "1" : "0");
+    showToast(state.autoScanPoi ? "Đã bật tự động quét khi kéo bản đồ sang khu mới" : "Đã tắt tự động quét (chỉ hiện nút Quét khu vực này)");
+  });
+  el.btnDetailSaveAsCrm.addEventListener("click", () => {
+    if (!currentDetailPlace) return;
+    const p = currentDetailPlace;
+    requireCrmAccess(() => {
+      closePanels();
+      el.detailCard.classList.add("hidden");
+      el.crmPanel.classList.remove("hidden");
+      el.btnCrm.classList.add("active");
+      resetCustomerForm();
+      el.crmName.value = p.name || "";
+      el.crmPhone.value = p.phone || "";
+      el.crmAddress.value = p.address || "";
+      el.crmNote.value = p.tag || "";
+      setCrmFormCoords({ lat: p.lat, lng: p.lng });
+      switchCrmTab("form");
+      showToast("Đã điền sẵn thông tin địa điểm vào form Khách hàng!");
+    });
   });
   el.btnLayersResetAux.addEventListener("click", () => {
     clearAllPoiLayers(false);

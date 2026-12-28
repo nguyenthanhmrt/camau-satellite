@@ -169,7 +169,7 @@ export function printFieldReport({ customers, zoneStats, stats, getLabelFn, form
   small { color: #64748b; }
 </style></head><body>
   <h1>BÁO CÁO TUYẾN & KHÁCH HÀNG TỈNH CÀ MAU</h1>
-  <p class="sub">Xuất từ Cà Mau Satellite Pro v10 (64 Xã/Phường & Lớp Hiển Thị Đa Năng) · Thời gian: ${esc(nowStr)}</p>
+  <p class="sub">Xuất từ Cà Mau Satellite Pro v11 (21 Hạng Mục Tự Liệt Kê & 64 Xã/Phường) · Thời gian: ${esc(nowStr)}</p>
   <div class="kpis">
     <div class="kpi"><span>Tổng khách hàng</span><strong>${stats.total}</strong></div>
     <div class="kpi"><span>Đến hẹn / Quá hạn</span><strong>${stats.dueCount}</strong></div>
