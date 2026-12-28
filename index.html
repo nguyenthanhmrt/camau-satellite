@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#070d17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Cà Mau Satellite Pro v11 — Tự động quét & liệt kê đầy đủ 21 hạng mục địa điểm quanh vùng đang xem, gom cụm bản đồ 60fps, tìm kiếm đa năng, ranh giới 64 Xã/Phường & Chỉ đường giọng nói." />
-  <meta property="og:title" content="Cà Mau Satellite Pro v11 — Bản Đồ Vệ Tinh 21 Hạng Mục Tự Liệt Kê & Chỉ Đường Cà Mau" />
-  <meta property="og:description" content="Tự quét & liệt kê toàn bộ 21 hạng mục (quán ăn, cafe, tạp hóa, chợ, tôn giáo, bến xe/tàu, VLXD, sửa xe, du lịch...) + gom cụm 60fps, Quét khu vực này, 64 xã/phường & CRM." />
+  <meta name="description" content="Cà Mau Satellite Pro v12 — Bố cục hiện đại tùy biến (Sáng/Tối/OLED/Lái xe), Tìm kiếm & điều khiển bằng giọng nói tiếng Việt, tự bật 21 hạng mục gần đây, 64 Xã/Phường & Chỉ đường." />
+  <meta property="og:title" content="Cà Mau Satellite Pro v12 — Bản Đồ Vệ Tinh Thông Minh, Giọng Nói & 64 Xã/Phường Cà Mau" />
+  <meta property="og:description" content="Thanh tìm kiếm hiện đại kèm Giọng nói tiếng Việt, tự động bật quán ăn/cafe/tạp hóa gần đây xếp Gần → Xa, tùy biến giao diện Sáng/Tối/Lái xe, 64 Xã/Phường & Chỉ đường." />
   <meta property="og:type" content="website" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <title>Cà Mau Satellite Pro v11 — Bản Đồ Vệ Tinh & 21 Hạng Mục Tự Liệt Kê Tỉnh Cà Mau</title>
+  <title>Cà Mau Satellite Pro v12 — Bản Đồ Vệ Tinh Thông Minh & Giọng Nói Tỉnh Cà Mau</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="css/style.css" />
@@ -37,6 +37,16 @@
     </div>
 
     <div id="crosshair" class="crosshair" aria-hidden="true"><span></span></div>
+
+    <!-- Hộp thoại Tìm kiếm & Lệnh Giọng nói Tiếng Việt -->
+    <div id="voiceOverlay" class="voice-overlay hidden" role="dialog" aria-live="assertive" aria-label="Tìm kiếm bằng giọng nói">
+      <div class="voice-box">
+        <div class="voice-pulse-ring"><span>🎙️</span></div>
+        <strong id="voiceStatusTitle">Đang nghe tiếng Việt…</strong>
+        <p id="voiceLiveTranscript" class="voice-transcript">Thử nói: "Cafe gần đây", "Tạp hóa", "Chỉ đường đi Sân bay"…</p>
+        <button id="btnStopVoice" type="button" class="mini-btn danger">Dừng nghe</button>
+      </div>
+    </div>
 
     <!-- Nút nổi Google Maps: Quét khu vực này khi kéo bản đồ sang vùng mới -->
     <button id="btnScanThisArea" type="button" class="scan-area-pill hidden">🔄 Quét khu vực này</button>
@@ -113,27 +123,26 @@
       </div>
     </section>
 
-    <!-- HUD đầu trang -->
+    <!-- HUD đầu trang Hiện đại (Smart Omni-Bar + Giọng nói + Tùy biến) -->
     <header class="top-hud" id="topHud">
-      <div class="top-row">
-        <button id="btnWeather" class="brand-pill" type="button" title="Xem dự báo thời tiết 24h & UV Cà Mau">
+      <div class="omni-bar">
+        <button id="btnWeather" class="omni-weather-btn" type="button" title="Xem thời tiết 24h & thông tin Tỉnh Cà Mau">
           <span class="live-dot" aria-hidden="true"></span>
-          <div class="brand-text">
-            <h1>Tỉnh Cà Mau <span class="ver-tag">PRO v11</span></h1>
-            <p id="weatherLine">Vệ tinh HD · Đang tải thời tiết…</p>
+          <div class="omni-brand-col">
+            <span class="omni-title">Cà Mau <span class="ver-tag">v12</span></span>
+            <span id="weatherLine" class="omni-sub">Vệ tinh HD…</span>
           </div>
-          <span class="chev-mini" aria-hidden="true">▾</span>
         </button>
 
-        <div class="top-actions">
-          <button id="btn3D" class="pill-toggle-btn" type="button" aria-label="Bật chế độ 3D" title="Góc nhìn 3D Lai & Khối nhà 3D">3D</button>
-          <button id="btnSearch" class="icon-btn" type="button" aria-label="Tìm địa điểm" title="Tìm địa điểm & khách hàng">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="7"></circle>
-              <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
-            </svg>
-          </button>
-          <button id="btnLayers" class="icon-btn" type="button" aria-label="Lớp bản đồ và quang phổ" title="Lớp vệ tinh & Offline Cache">
+        <button id="btnSearch" class="omni-search-trigger" type="button" aria-label="Tìm kiếm địa điểm">
+          <span class="omni-search-ico">🔍</span>
+          <span class="omni-search-ph">Tìm quán, cafe, đường…</span>
+        </button>
+
+        <div class="omni-right-btns">
+          <button id="btnVoiceSearch" class="omni-act-btn voice-btn" type="button" aria-label="Tìm kiếm bằng giọng nói" title="Tìm kiếm & lệnh bằng giọng nói tiếng Việt">🎙️</button>
+          <button id="btn3D" class="omni-act-btn omni-3d-btn" type="button" aria-label="Bật chế độ 3D" title="Góc nhìn 3D Lai & Khối nhà 3D">3D</button>
+          <button id="btnLayers" class="omni-act-btn" type="button" aria-label="Lớp bản đồ" title="Trung tâm Lớp hiển thị">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
               <polyline points="2 12 12 17 22 12"></polyline>
@@ -145,18 +154,19 @@
 
       <div class="quick-tools-row" id="quickToolsRow">
         <button id="btnNav" class="tool-chip nav-chip" type="button">🧭 Chỉ đường</button>
+        <button id="btnPoi" class="tool-chip" type="button">🏪 21 Hạng mục<span id="poiCountBadge"></span></button>
         <button id="btnCivic" class="tool-chip civic-chip" type="button">🏛 Cơ quan<span id="civicCountBadge"></span></button>
         <button id="btnWardBounds" class="tool-chip" type="button">🗺 64 Xã/Phường</button>
         <button id="btnCrm" class="tool-chip crm-chip" type="button">
           <span id="crmLockIcon">👥</span> Khách (<span id="crmCountBadge">0</span>)
           <span id="crmDuePill" class="due-pill hidden">⏰ 0</span>
         </button>
-        <button id="btnPoi" class="tool-chip" type="button">🏪 21 Hạng mục<span id="poiCountBadge"></span></button>
         <button id="btnRadar" class="tool-chip" type="button">🌦 Radar mưa</button>
         <button id="btnSwipe" class="tool-chip" type="button">◧ So sánh rèm</button>
         <button id="btnCorridors" class="tool-chip" type="button">🛣 Tuyến chính</button>
+        <button id="btnPinCenter" class="tool-chip" type="button">📌 Ghim</button>
         <button id="btnShare" class="tool-chip" type="button">🔗 Chia sẻ</button>
-        <button id="btnPinCenter" class="tool-chip" type="button">📌 Ghim & GeoJSON</button>
+        <button id="btnCustomize" class="tool-chip" type="button">⚙️ Bố cục</button>
         <button id="btnInstallPwa" class="tool-chip pwa-chip hidden" type="button">📲 Cài App</button>
       </div>
     </header>
@@ -177,7 +187,8 @@
         </div>
         <div class="nav-input-row">
           <span class="nav-dot-b">B</span>
-          <input id="navToInput" class="crm-input" type="search" placeholder="Chọn điểm đến (Chợ, Sân bay, Công an, Khách…)…" autocomplete="off" />
+          <input id="navToInput" class="crm-input" type="search" placeholder="Chọn hoặc nói điểm đến…" autocomplete="off" />
+          <button id="btnNavVoiceTo" type="button" class="ghost-icon sm" title="Nói điểm đến bằng giọng nói">🎙️</button>
           <button id="btnNavSwap" type="button" class="ghost-icon sm" title="Đảo chiều A ↔ B">⇅</button>
           <button id="btnNavPickB" type="button" class="ghost-icon sm" title="Chấm điểm đến trên bản đồ">🎯</button>
         </div>
@@ -519,13 +530,41 @@
     <!-- Thanh tìm kiếm linh hoạt mọi địa điểm, quán ăn, cafe, tạp hóa... -->
     <section id="searchPanel" class="floating-panel hidden" aria-label="Tìm kiếm linh hoạt mọi địa điểm">
       <form id="searchForm" class="search-form">
-        <input id="searchInput" type="search" placeholder="Tìm mọi nơi: quán ăn, cafe, tạp hóa, sửa xe, đường, cơ quan…" autocomplete="off" />
+        <input id="searchInput" type="search" placeholder="Tìm hoặc nói: cafe gần đây, tạp hóa, đường, cơ quan…" autocomplete="off" />
+        <button type="button" id="btnSearchVoice" class="ghost-icon voice-btn" aria-label="Nói để tìm" title="Nói tiếng Việt để tìm">🎙️</button>
         <button type="submit" class="primary-chip">Tìm</button>
         <button type="button" id="btnCloseSearch" class="ghost-icon" aria-label="Đóng tìm kiếm">✕</button>
       </form>
       <div id="searchQuickChips" class="search-quick-chips"></div>
       <div id="searchIntentBanner" class="search-intent-bar hidden"></div>
       <div id="searchResults" class="search-results"></div>
+    </section>
+
+    <!-- Bảng Tùy biến Bố cục & Giao diện Hiện đại -->
+    <section id="layoutPanel" class="floating-panel layers-hub hidden" aria-label="Tùy biến bố cục và giao diện hiện đại">
+      <div class="panel-header">
+        <h2>⚙️ Tùy Biến Bố Cục & Thông Minh</h2>
+        <div class="inline-links">
+          <button type="button" id="btnResetLayoutPrefs" class="mini-btn">Mặc định</button>
+          <button type="button" id="btnCloseLayout" class="ghost-icon sm" aria-label="Đóng">✕</button>
+        </div>
+      </div>
+
+      <div class="panel-header sub"><h2>1. Giao Diện (Theme)</h2></div>
+      <div id="layoutThemeGrid" class="chip-row"></div>
+
+      <div class="panel-header sub"><h2>2. Chế Độ Bố Cục Thông Minh</h2></div>
+      <div id="layoutPresetGrid" class="option-grid"></div>
+
+      <div class="panel-header sub"><h2>3. Tự Động Thông Minh & Hiển Thị</h2></div>
+      <div class="panel-toggle-row" style="margin-top:0;padding-top:4px;border-top:none">
+        <label class="toggle-item"><input type="checkbox" id="chkAutoNearbyStart" checked /><span>✨ Tự bật địa điểm gần đây khi mở bản đồ</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkShowBottomDock" checked /><span>📍 Hiện thanh địa danh ở đáy</span></label>
+        <label class="toggle-item"><input type="checkbox" id="chkShowTelemetry" checked /><span>📐 Hiện thanh tọa độ & cao độ</span></label>
+      </div>
+
+      <div class="panel-header sub"><h2>4. Ẩn / Hiện Nút Trên Thanh Công Cụ Nhanh</h2></div>
+      <div id="layoutToolsToggleRow" class="chip-row"></div>
     </section>
 
     <!-- Trung tâm Bật/Tắt TẤT CẢ Lớp Hiển Thị (All-in-One Layers Hub) -->

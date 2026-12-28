@@ -629,3 +629,185 @@ html, body {
   padding: 2px 4px 4px;
   font-weight: 600;
 }
+
+/* Smart Omni-Bar Hiện đại (v12) */
+.omni-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px 4px 8px;
+  border-radius: 999px;
+  background: var(--bg-glass-strong);
+  border: 1px solid var(--border-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow);
+  min-height: 46px;
+}
+
+.omni-weather-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(148, 197, 255, 0.16);
+  border-radius: 999px;
+  padding: 4px 8px;
+  color: var(--text-main);
+  cursor: pointer;
+  flex-shrink: 0;
+  text-align: left;
+}
+.omni-weather-btn.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.22); }
+.omni-brand-col { display: flex; flex-direction: column; line-height: 1.15; }
+.omni-title { font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.omni-sub { font-size: 9.5px; color: var(--text-sub); max-width: 78px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.omni-search-trigger {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12.5px;
+}
+.omni-search-ico { font-size: 14px; flex-shrink: 0; }
+.omni-search-ph { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+
+.omni-right-btns { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.omni-act-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 197, 255, 0.2);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 0;
+  transition: transform 0.14s ease, background 0.18s ease;
+}
+.omni-act-btn svg { width: 16px; height: 16px; }
+.omni-act-btn:active { transform: scale(0.92); }
+.omni-act-btn.active { background: var(--accent-strong); border-color: #bae6fd; color: #fff; }
+.omni-3d-btn { font-size: 11.5px; letter-spacing: 0.03em; }
+.voice-btn.is-listening { background: #dc2626 !important; border-color: #fca5a5 !important; color: #fff !important; animation: pulseVoice 1.1s infinite; }
+
+@keyframes pulseVoice {
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+  70% { box-shadow: 0 0 0 11px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+/* Hộp thoại Sóng âm Giọng nói */
+.voice-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  background: rgba(3, 7, 15, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.voice-box {
+  width: 100%;
+  max-width: 320px;
+  background: var(--bg-glass-strong);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 22px;
+  padding: 20px 16px;
+  text-align: center;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.voice-pulse-ring {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ef4444, #f97316);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  animation: pulseVoice 1.2s infinite;
+}
+.voice-transcript {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #bae6fd;
+  min-height: 36px;
+}
+
+/* 3 Chủ đề Tùy biến (Dark / Light Glass / OLED) & Chế độ Lái xe */
+.app-shell.theme-light {
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --bg-glass-strong: rgba(248, 250, 252, 0.96);
+  --border-glass: rgba(15, 23, 42, 0.14);
+  --text-main: #0f172a;
+  --text-sub: #475569;
+  --shadow: 0 8px 26px rgba(15, 23, 42, 0.18);
+}
+.app-shell.theme-light .tool-chip,
+.app-shell.theme-light .omni-act-btn,
+.app-shell.theme-light .omni-weather-btn,
+.app-shell.theme-light .recent-chip,
+.app-shell.theme-light .filter-chip,
+.app-shell.theme-light .mini-btn:not(.accent):not(.ok-btn):not(.danger) {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.15);
+}
+.app-shell.theme-light .tool-chip.active,
+.app-shell.theme-light .filter-chip.active { color: #fff; }
+.app-shell.theme-light .crm-input,
+.app-shell.theme-light .search-form input,
+.app-shell.theme-light .modal-box input,
+.app-shell.theme-light .modal-box textarea {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.22);
+}
+.app-shell.theme-light .detail-desc { color: #334155; }
+.app-shell.theme-light .search-item,
+.app-shell.theme-light .crm-item,
+.app-shell.theme-light .basemap-card {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.app-shell.theme-light .mono-meta,
+.app-shell.theme-light .cat-pill {
+  background: rgba(255, 255, 255, 0.9);
+  color: #0f172a;
+}
+
+.app-shell.theme-oled {
+  --bg-glass: rgba(0, 0, 0, 0.92);
+  --bg-glass-strong: rgba(0, 0, 0, 0.98);
+  --border-glass: rgba(56, 189, 248, 0.42);
+}
+
+.app-shell.layout-driving .ctrl-btn,
+.app-shell.layout-driving .omni-act-btn { width: 44px; height: 44px; font-size: 17px; }
+.app-shell.layout-driving .tool-chip { min-height: 40px; padding: 0 14px; font-size: 13px; }
+.app-shell.hide-bottom-dock .bottom-dock { display: none !important; }
+.app-shell.hide-bottom-dock .detail-card { bottom: calc(var(--safe-bottom) + 14px); }
+.app-shell.hide-telemetry .telemetry-bar { display: none !important; }
+
+.app-shell.is-moving .omni-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }

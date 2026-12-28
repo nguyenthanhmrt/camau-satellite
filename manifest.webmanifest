@@ -1,7 +1,7 @@
 {
-  "name": "Cà Mau Satellite Pro v11 — Bản Đồ Vệ Tinh & 21 Hạng Mục Tự Liệt Kê Tỉnh Cà Mau",
+  "name": "Cà Mau Satellite Pro v12 — Bản Đồ Vệ Tinh Thông Minh & Giọng Nói Tỉnh Cà Mau",
   "short_name": "Cà Mau Map",
-  "description": "Tự động quét & liệt kê đầy đủ 21 hạng mục (quán ăn, cafe, tạp hóa, chợ, tôn giáo, bến xe/tàu, VLXD, du lịch...), gom cụm 60fps, 64 xã/phường & Chỉ đường giọng nói.",
+  "description": "Bố cục hiện đại tùy biến Sáng/Tối/OLED/Lái xe, Tìm kiếm & điều khiển bằng giọng nói tiếng Việt, tự bật 21 hạng mục gần đây xếp Gần → Xa, 64 Xã/Phường & Chỉ đường.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

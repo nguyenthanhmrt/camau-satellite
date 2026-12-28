@@ -91,6 +91,17 @@ import {
   parseNearbyQuery,
   searchUniversalOnline
 } from "./universal-search.js";
+import {
+  DEFAULT_LAYOUT_PREFS,
+  LAYOUT_PRESETS,
+  LAYOUT_THEMES,
+  QUICK_TOOL_DEFS,
+  VoiceSearchController,
+  isVoiceSupported,
+  loadLayoutPrefs,
+  parseVoiceCommandVi,
+  saveLayoutPrefs
+} from "./voice-layout.js";
 
 const STORAGE_KEYS = {
   basemap: "camau_sat_basemap_v4",
@@ -187,6 +198,7 @@ const state = {
   discoveredCounts: {},
   lastPoiScanCenter: null,
   autoScanPoi: localStorage.getItem(STORAGE_KEYS.autoScanPoi) === "1",
+  layoutPrefs: loadLayoutPrefs(),
   userGpsPos: null,
   civicOsmExtras: [],
   recentPlaces: loadJsonArray(STORAGE_KEYS.recentPlaces)
@@ -217,6 +229,7 @@ const el = {
   btnCloseNav: document.getElementById("btnCloseNav"),
   navFromInput: document.getElementById("navFromInput"),
   navToInput: document.getElementById("navToInput"),
+  btnNavVoiceTo: document.getElementById("btnNavVoiceTo"),
   btnNavUseGps: document.getElementById("btnNavUseGps"),
   btnNavPickA: document.getElementById("btnNavPickA"),
   btnNavPickB: document.getElementById("btnNavPickB"),
@@ -265,7 +278,23 @@ const el = {
   hourlyStrip: document.getElementById("hourlyStrip"),
   btn3D: document.getElementById("btn3D"),
   btnSearch: document.getElementById("btnSearch"),
+  btnVoiceSearch: document.getElementById("btnVoiceSearch"),
   btnLayers: document.getElementById("btnLayers"),
+  btnCustomize: document.getElementById("btnCustomize"),
+  quickToolsRow: document.getElementById("quickToolsRow"),
+  voiceOverlay: document.getElementById("voiceOverlay"),
+  voiceStatusTitle: document.getElementById("voiceStatusTitle"),
+  voiceLiveTranscript: document.getElementById("voiceLiveTranscript"),
+  btnStopVoice: document.getElementById("btnStopVoice"),
+  layoutPanel: document.getElementById("layoutPanel"),
+  btnCloseLayout: document.getElementById("btnCloseLayout"),
+  btnResetLayoutPrefs: document.getElementById("btnResetLayoutPrefs"),
+  layoutThemeGrid: document.getElementById("layoutThemeGrid"),
+  layoutPresetGrid: document.getElementById("layoutPresetGrid"),
+  chkAutoNearbyStart: document.getElementById("chkAutoNearbyStart"),
+  chkShowBottomDock: document.getElementById("chkShowBottomDock"),
+  chkShowTelemetry: document.getElementById("chkShowTelemetry"),
+  layoutToolsToggleRow: document.getElementById("layoutToolsToggleRow"),
   btnCivic: document.getElementById("btnCivic"),
   civicCountBadge: document.getElementById("civicCountBadge"),
   civicPanel: document.getElementById("civicPanel"),
@@ -397,6 +426,7 @@ const el = {
   searchPanel: document.getElementById("searchPanel"),
   searchForm: document.getElementById("searchForm"),
   searchInput: document.getElementById("searchInput"),
+  btnSearchVoice: document.getElementById("btnSearchVoice"),
   searchQuickChips: document.getElementById("searchQuickChips"),
   searchIntentBanner: document.getElementById("searchIntentBanner"),
   searchResults: document.getElementById("searchResults"),
@@ -538,6 +568,7 @@ let autoScanTimer = null;
 let navLastPos = null;
 let navPreAlertStepIdx = -1;
 let markerMap = new Map();
+const voiceCtrl = new VoiceSearchController();
 
 function debounce(fn, ms = 160) {
   let tid = null;
@@ -773,7 +804,17 @@ function initMap() {
   renderCustomers();
   renderCivicControls();
   renderCivicLayer();
-  if (state.activePoiLayers.length) refreshActivePoiLayers(false);
+  applyLayoutPrefs();
+  renderLayoutCustomizerUI();
+  if (state.activePoiLayers.length) {
+    refreshActivePoiLayers(false);
+  } else if (state.layoutPrefs.autoNearbyOnStart) {
+    setTimeout(() => {
+      if (!state.activePoiLayers.length && !state.navLiveActive) {
+        discoverCurrentAreaCategories(true, false);
+      }
+    }, 750);
+  }
   renderSavedShapesOnMap();
   fetchCaMauWeather();
   applyDeepLinkFromUrl();
@@ -1754,17 +1795,25 @@ async function discoverCurrentAreaCategories(autoEnableFound = false, forceRefre
 
   const foundLayerIds = Object.keys(res.countsByLayer).filter((id) => res.countsByLayer[id] > 0);
   if (autoEnableFound && foundLayerIds.length) {
-    // Ưu tiên bật sẵn tối đa 6 hạng mục phổ biến nhất có trong vùng nếu user bấm "Tự quét"
-    const topIds = foundLayerIds
-      .sort((a, b) => (res.countsByLayer[b] || 0) - (res.countsByLayer[a] || 0))
-      .slice(0, 6);
+    // Ưu tiên tự bật 5 hạng mục phổ biến nhất quanh đây (Cafe, Quán ăn, Tạp hóa, Cây xăng, Nhà thuốc...)
+    const priorityOrder = ["cafe", "food", "grocery", "market", "fuel", "health", "bank", "repair", "hotel", "worship"];
+    const ranked = [...foundLayerIds].sort((a, b) => {
+      const pa = priorityOrder.indexOf(a);
+      const pb = priorityOrder.indexOf(b);
+      const sa = (pa >= 0 ? 100 - pa * 8 : 0) + Math.min(30, res.countsByLayer[a] || 0);
+      const sb = (pb >= 0 ? 100 - pb * 8 : 0) + Math.min(30, res.countsByLayer[b] || 0);
+      return sb - sa;
+    });
+    const topIds = ranked.slice(0, 5);
     state.activePoiLayers = [...new Set([...state.activePoiLayers, ...topIds])];
     saveJson(STORAGE_KEYS.poiLayers, state.activePoiLayers);
   }
 
   renderPoiCategories();
   syncPoiItemsFromPool();
-  showToast(`Đã tự liệt kê ${res.items.length} địa điểm thuộc ${foundLayerIds.length}/21 hạng mục trong vùng!`, 3200);
+  if (forceRefresh || state.poiActive) {
+    showToast(`Đã tự liệt kê ${res.items.length} địa điểm thuộc ${foundLayerIds.length}/21 hạng mục trong vùng!`, 3200);
+  }
 }
 
 function syncPoiItemsFromPool() {
@@ -2941,6 +2990,9 @@ async function handleSearch(ev) {
 
   const { isNearby, cleanQuery, cleanNorm } = parseNearbyQuery(q);
   const intent = detectPoiLayerIntent(q);
+  if (intent && isNearby && !state.activePoiLayers.includes(intent.id)) {
+    togglePoiLayer(intent.id, true);
+  }
   const shouldSortNearest = isNearby || Boolean(intent);
   const origin = shouldSortNearest ? await resolveNearbyOriginAsync() : getDistanceOrigin(true);
   const sortNote = `📍 Xếp từ Gần → Xa (${origin.isGps ? "từ vị trí GPS của bạn" : "từ tâm bản đồ đang xem"})`;
@@ -2982,9 +3034,187 @@ function renderSearchSuggestions(filterText) {
   renderSearchResultRows(sorted, note);
 }
 
+function applyLayoutPrefs() {
+  const p = state.layoutPrefs;
+  el.app.classList.toggle("theme-light", p.theme === "light");
+  el.app.classList.toggle("theme-oled", p.theme === "oled");
+  el.app.classList.toggle("layout-driving", Boolean(p.largeControls));
+  el.app.classList.toggle("hide-bottom-dock", !p.showBottomDock);
+  el.app.classList.toggle("hide-telemetry", !p.showTelemetry);
+
+  // Sắp xếp thứ tự & ẩn/hiện chip trên thanh công cụ nhanh theo tùy biến
+  const visibleSet = new Set(p.visibleTools || []);
+  visibleSet.add("btnCustomize");
+  if (el.quickToolsRow) {
+    const orderedIds = [...(p.visibleTools || []), ...QUICK_TOOL_DEFS.map((d) => d.id), "btnCustomize", "btnInstallPwa"];
+    const uniqueOrder = [...new Set(orderedIds)];
+    uniqueOrder.forEach((id) => {
+      const btn = document.getElementById(id);
+      if (!btn || btn.parentElement !== el.quickToolsRow) return;
+      if (id !== "btnInstallPwa") btn.classList.toggle("hidden", !visibleSet.has(id));
+      el.quickToolsRow.appendChild(btn);
+    });
+  }
+}
+
+function renderLayoutCustomizerUI() {
+  const p = state.layoutPrefs;
+  if (el.layoutThemeGrid) {
+    el.layoutThemeGrid.innerHTML = "";
+    LAYOUT_THEMES.forEach((th) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `filter-chip ${p.theme === th.id ? "active" : ""}`;
+      b.textContent = th.label;
+      b.title = th.desc;
+      b.addEventListener("click", () => {
+        state.layoutPrefs.theme = th.id;
+        saveLayoutPrefs(state.layoutPrefs);
+        applyLayoutPrefs();
+        renderLayoutCustomizerUI();
+        showToast(`Giao diện: ${th.label}`);
+      });
+      el.layoutThemeGrid.appendChild(b);
+    });
+  }
+
+  if (el.layoutPresetGrid) {
+    el.layoutPresetGrid.innerHTML = "";
+    LAYOUT_PRESETS.forEach((pr) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `basemap-card ${p.preset === pr.id ? "active" : ""}`;
+      card.innerHTML = `<strong>${pr.label}</strong><span>${pr.desc}</span>`;
+      card.addEventListener("click", () => {
+        state.layoutPrefs = {
+          ...state.layoutPrefs,
+          preset: pr.id,
+          visibleTools: [...pr.visibleTools],
+          showBottomDock: pr.showBottomDock,
+          showTelemetry: pr.showTelemetry,
+          largeControls: pr.largeControls
+        };
+        saveLayoutPrefs(state.layoutPrefs);
+        applyLayoutPrefs();
+        renderLayoutCustomizerUI();
+        showToast(`Đã áp dụng bố cục: ${pr.label}`);
+      });
+      el.layoutPresetGrid.appendChild(card);
+    });
+  }
+
+  if (el.chkAutoNearbyStart) el.chkAutoNearbyStart.checked = Boolean(p.autoNearbyOnStart);
+  if (el.chkShowBottomDock) el.chkShowBottomDock.checked = Boolean(p.showBottomDock);
+  if (el.chkShowTelemetry) el.chkShowTelemetry.checked = Boolean(p.showTelemetry);
+
+  if (el.layoutToolsToggleRow) {
+    el.layoutToolsToggleRow.innerHTML = "";
+    const vis = new Set(p.visibleTools || []);
+    QUICK_TOOL_DEFS.forEach((t) => {
+      const on = vis.has(t.id);
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `filter-chip ${on ? "active" : ""}`;
+      chip.textContent = t.label;
+      chip.addEventListener("click", () => {
+        const cur = new Set(state.layoutPrefs.visibleTools || []);
+        if (cur.has(t.id)) cur.delete(t.id);
+        else cur.add(t.id);
+        state.layoutPrefs.visibleTools = [...cur, "btnCustomize"];
+        saveLayoutPrefs(state.layoutPrefs);
+        applyLayoutPrefs();
+        renderLayoutCustomizerUI();
+      });
+      el.layoutToolsToggleRow.appendChild(chip);
+    });
+  }
+}
+
+/* Tìm kiếm & Điều khiển bằng Giọng nói Tiếng Việt */
+function startVoiceAssistant(mode = "global") {
+  if (!isVoiceSupported()) {
+    showToast("Trình duyệt này chưa bật Micro — hãy mở link trên Chrome/Safari để nói tiếng Việt!", 4200);
+    return;
+  }
+  const micBtns = [el.btnVoiceSearch, el.btnSearchVoice, el.btnNavVoiceTo].filter(Boolean);
+  el.voiceStatusTitle.textContent = mode === "navTo" ? "🎙️ Nói điểm đến bạn muốn đi…" : "🎙️ Đang nghe tiếng Việt…";
+  el.voiceLiveTranscript.textContent = mode === "navTo"
+    ? 'Ví dụ: "Sân bay Cà Mau", "Chợ Cà Mau", "Bệnh viện Đa khoa"…'
+    : 'Thử nói: "Cafe gần đây", "Tạp hóa", "Chỉ đường đi Sân bay", "Bật Công an"…';
+  el.voiceOverlay.classList.remove("hidden");
+  micBtns.forEach((b) => b.classList.add("is-listening"));
+
+  voiceCtrl.start({
+    onInterim: (liveTxt) => {
+      el.voiceLiveTranscript.textContent = `“${liveTxt}”`;
+    },
+    onResult: async (finalTxt) => {
+      el.voiceOverlay.classList.add("hidden");
+      micBtns.forEach((b) => b.classList.remove("is-listening"));
+      await handleVoiceTranscript(finalTxt, mode);
+    },
+    onError: (err) => {
+      el.voiceOverlay.classList.add("hidden");
+      micBtns.forEach((b) => b.classList.remove("is-listening"));
+      if (err === "not-allowed" || err === "service-not-allowed") {
+        showToast("Chưa cấp quyền Micro — bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép Micro", 4200);
+      } else if (err !== "no-speech" && err !== "aborted") {
+        showToast("Không nhận được giọng nói — thử nói lại rõ hơn nhé");
+      }
+    },
+    onEnd: () => {
+      el.voiceOverlay.classList.add("hidden");
+      micBtns.forEach((b) => b.classList.remove("is-listening"));
+    }
+  });
+}
+
+async function handleVoiceTranscript(transcript, mode = "global") {
+  showToast(`🎙️ Đã nghe: "${transcript}"`, 2600);
+  if (mode === "navTo") {
+    el.navToInput.value = transcript;
+    state.navDestination = null;
+    await calculateNavigationRoutes();
+    return;
+  }
+
+  const cmd = parseVoiceCommandVi(transcript);
+  if (cmd.action === "navigate") {
+    openNavPanel();
+    el.navToInput.value = cmd.query;
+    state.navDestination = null;
+    await calculateNavigationRoutes();
+    return;
+  }
+  if (cmd.action === "toggle3d") { toggle3D(cmd.value); return; }
+  if (cmd.action === "radar") { toggleRadar(cmd.value); return; }
+  if (cmd.action === "wards") { toggleWardBounds(cmd.value); return; }
+  if (cmd.action === "gps") { locateUserGPS(); return; }
+  if (cmd.action === "civic") {
+    const groups = cmd.group === "all" ? CIVIC_GROUPS.map((g) => g.id) : [cmd.group];
+    state.activeCivicGroups = [...new Set([...state.activeCivicGroups, ...groups])];
+    saveJson(STORAGE_KEYS.civicLayers, state.activeCivicGroups);
+    renderCivicControls();
+    renderCivicLayer();
+    showToast("Đã bật lớp Cơ quan theo lệnh giọng nói!");
+    return;
+  }
+
+  // Tìm kiếm + tự bật lớp hạng mục khớp nếu nói tên ngành hàng (cafe, tạp hóa, quán ăn...)
+  const intent = detectPoiLayerIntent(cmd.query);
+  if (intent && !state.activePoiLayers.includes(intent.id)) {
+    togglePoiLayer(intent.id, true);
+  }
+  closePanels();
+  el.searchPanel.classList.remove("hidden");
+  el.btnSearch.classList.add("active");
+  el.searchInput.value = cmd.query;
+  await handleSearch(new Event("submit"));
+}
+
 function closePanels() {
-  el.searchPanel.classList.add("hidden"); el.layersPanel.classList.add("hidden"); el.weatherPanel.classList.add("hidden"); el.crmPanel.classList.add("hidden"); el.civicPanel.classList.add("hidden"); el.units64Panel.classList.add("hidden"); el.navPanel.classList.add("hidden");
-  el.btnSearch.classList.remove("active"); el.btnLayers.classList.remove("active"); el.btnWeather.classList.remove("active"); el.btnCrm.classList.remove("active"); el.btnNav.classList.remove("active");
+  el.searchPanel.classList.add("hidden"); el.layersPanel.classList.add("hidden"); el.layoutPanel.classList.add("hidden"); el.weatherPanel.classList.add("hidden"); el.crmPanel.classList.add("hidden"); el.civicPanel.classList.add("hidden"); el.units64Panel.classList.add("hidden"); el.navPanel.classList.add("hidden");
+  el.btnSearch.classList.remove("active"); el.btnLayers.classList.remove("active"); el.btnCustomize.classList.remove("active"); el.btnWeather.classList.remove("active"); el.btnCrm.classList.remove("active"); el.btnNav.classList.remove("active");
   el.btnCivic.classList.toggle("active", state.activeCivicGroups.length > 0);
   el.btnWardBounds.classList.toggle("active", state.showWardBounds);
 }
@@ -3757,6 +3987,37 @@ function bindEvents() {
   el.btnInstallPwa.addEventListener("click", async () => { if (!deferredInstallPrompt) return; deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; el.btnInstallPwa.classList.add("hidden"); });
 
   el.btnSearch.addEventListener("click", () => { const open = el.searchPanel.classList.contains("hidden"); closePanels(); if (open) { el.searchPanel.classList.remove("hidden"); el.btnSearch.classList.add("active"); renderSearchSuggestions(el.searchInput.value); setTimeout(() => el.searchInput.focus(), 50); } });
+  el.btnVoiceSearch.addEventListener("click", () => startVoiceAssistant("global"));
+  el.btnSearchVoice.addEventListener("click", () => startVoiceAssistant("global"));
+  el.btnNavVoiceTo.addEventListener("click", () => startVoiceAssistant("navTo"));
+  el.btnStopVoice.addEventListener("click", () => { voiceCtrl.stop(); el.voiceOverlay.classList.add("hidden"); });
+  el.btnCustomize.addEventListener("click", () => {
+    const open = el.layoutPanel.classList.contains("hidden");
+    closePanels();
+    if (open) { el.layoutPanel.classList.remove("hidden"); el.btnCustomize.classList.add("active"); renderLayoutCustomizerUI(); }
+  });
+  el.btnCloseLayout.addEventListener("click", closePanels);
+  el.btnResetLayoutPrefs.addEventListener("click", () => {
+    state.layoutPrefs = { ...DEFAULT_LAYOUT_PREFS, visibleTools: [...DEFAULT_LAYOUT_PREFS.visibleTools] };
+    saveLayoutPrefs(state.layoutPrefs);
+    applyLayoutPrefs();
+    renderLayoutCustomizerUI();
+    showToast("Đã khôi phục bố cục mặc định!");
+  });
+  el.chkAutoNearbyStart.addEventListener("change", () => {
+    state.layoutPrefs.autoNearbyOnStart = el.chkAutoNearbyStart.checked;
+    saveLayoutPrefs(state.layoutPrefs);
+  });
+  el.chkShowBottomDock.addEventListener("change", () => {
+    state.layoutPrefs.showBottomDock = el.chkShowBottomDock.checked;
+    saveLayoutPrefs(state.layoutPrefs);
+    applyLayoutPrefs();
+  });
+  el.chkShowTelemetry.addEventListener("change", () => {
+    state.layoutPrefs.showTelemetry = el.chkShowTelemetry.checked;
+    saveLayoutPrefs(state.layoutPrefs);
+    applyLayoutPrefs();
+  });
   el.btnLayers.addEventListener("click", () => { const open = el.layersPanel.classList.contains("hidden"); closePanels(); if (open) { el.layersPanel.classList.remove("hidden"); el.btnLayers.classList.add("active"); } });
   el.btnCloseSearch.addEventListener("click", closePanels);
   el.btnCloseLayers.addEventListener("click", closePanels);

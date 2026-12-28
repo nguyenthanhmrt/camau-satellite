@@ -1,0 +1,180 @@
+import { normalizeVi } from "./merged-admin.js";
+
+const PREFS_KEY = "camau_sat_layout_prefs_v12";
+
+export const LAYOUT_THEMES = [
+  { id: "dark", label: "🌙 Kính Tối", desc: "Chuẩn vệ tinh sắc nét" },
+  { id: "light", label: "☀️ Sáng Hiện Đại", desc: "Thanh sáng dịu ngoài nắng" },
+  { id: "oled", label: "🖤 OLED Siêu Gọn", desc: "Tương phản cao, tiết kiệm pin" }
+];
+
+export const LAYOUT_PRESETS = [
+  {
+    id: "smart",
+    label: "✨ Thông minh",
+    desc: "Cân bằng tìm kiếm, 21 hạng mục & chỉ đường",
+    visibleTools: ["btnNav", "btnPoi", "btnCivic", "btnWardBounds", "btnCrm", "btnRadar", "btnSwipe", "btnCorridors", "btnPinCenter", "btnShare", "btnCustomize"],
+    showBottomDock: true,
+    showTelemetry: true,
+    largeControls: false
+  },
+  {
+    id: "driving",
+    label: "🚗 Lái xe / Đi đường",
+    desc: "Nút to dễ bấm, gọn mắt khi di chuyển",
+    visibleTools: ["btnNav", "btnPoi", "btnCivic", "btnRadar", "btnCustomize"],
+    showBottomDock: false,
+    showTelemetry: false,
+    largeControls: true
+  },
+  {
+    id: "sales",
+    label: "💼 Thị trường CRM",
+    desc: "Ưu tiên Khách hàng, 64 Xã/Phường & Hạng mục",
+    visibleTools: ["btnCrm", "btnPoi", "btnWardBounds", "btnNav", "btnCivic", "btnPinCenter", "btnSwipe", "btnCustomize"],
+    showBottomDock: true,
+    showTelemetry: true,
+    largeControls: false
+  }
+];
+
+export const QUICK_TOOL_DEFS = [
+  { id: "btnNav", label: "🧭 Chỉ đường" },
+  { id: "btnPoi", label: "🏪 21 Hạng mục" },
+  { id: "btnCivic", label: "🏛 Cơ quan" },
+  { id: "btnWardBounds", label: "🗺 64 Xã/Phường" },
+  { id: "btnCrm", label: "👥 Khách CRM" },
+  { id: "btnRadar", label: "🌦 Radar mưa" },
+  { id: "btnSwipe", label: "◧ So sánh rèm" },
+  { id: "btnCorridors", label: "🛣 Tuyến chính" },
+  { id: "btnPinCenter", label: "📌 Ghim & GeoJSON" },
+  { id: "btnShare", label: "🔗 Chia sẻ" }
+];
+
+export const DEFAULT_LAYOUT_PREFS = {
+  theme: "dark",
+  preset: "smart",
+  autoNearbyOnStart: true,
+  showBottomDock: true,
+  showTelemetry: true,
+  largeControls: false,
+  visibleTools: [...LAYOUT_PRESETS[0].visibleTools]
+};
+
+export function loadLayoutPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return { ...DEFAULT_LAYOUT_PREFS, visibleTools: [...DEFAULT_LAYOUT_PREFS.visibleTools] };
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_LAYOUT_PREFS,
+      ...parsed,
+      visibleTools: Array.isArray(parsed.visibleTools) && parsed.visibleTools.length
+        ? parsed.visibleTools
+        : [...DEFAULT_LAYOUT_PREFS.visibleTools]
+    };
+  } catch {
+    return { ...DEFAULT_LAYOUT_PREFS, visibleTools: [...DEFAULT_LAYOUT_PREFS.visibleTools] };
+  }
+}
+
+export function saveLayoutPrefs(prefs) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {}
+}
+
+/* Phân tích câu lệnh giọng nói tiếng Việt tự nhiên */
+export function parseVoiceCommandVi(transcript) {
+  const raw = String(transcript || "").trim();
+  const norm = normalizeVi(raw);
+  if (!norm) return { action: "empty", query: "" };
+
+  // 1. Lệnh Chỉ đường trực tiếp: "chỉ đường đến ...", "đi tới ...", "dẫn đường đi ..."
+  const navMatch = raw.match(/^(?:chỉ\s*đường|dẫn\s*đường|đường\s*đi|đi|tới|đến)\s*(?:đến|tới|đi|về|qua)?\s+(.+)$/i);
+  if (navMatch && navMatch[1] && navMatch[1].trim().length >= 2) {
+    return { action: "navigate", query: navMatch[1].trim(), raw };
+  }
+
+  // 2. Lệnh bật/tắt nhanh chế độ 3D, Radar, 64 xã phường, Cơ quan
+  if (/^(bat|mo)\s+3d$/.test(norm)) return { action: "toggle3d", value: true, raw };
+  if (/^(tat|dong)\s+3d$/.test(norm)) return { action: "toggle3d", value: false, raw };
+  if (/^(bat|mo|xem)\s+(radar|mua|radar mua)/.test(norm)) return { action: "radar", value: true, raw };
+  if (/^(tat|dong)\s+(radar|mua)/.test(norm)) return { action: "radar", value: false, raw };
+  if (/^(bat|mo|xem)\s+(64|ranh gioi|xa phuong|phuong xa)/.test(norm)) return { action: "wards", value: true, raw };
+  if (/^(bat|mo|xem)\s+(cong an|ubnd|co quan|benh vien)/.test(norm)) {
+    const group = norm.includes("cong an") ? "police" : norm.includes("ubnd") ? "ubnd" : norm.includes("benh vien") ? "health" : "all";
+    return { action: "civic", group, raw };
+  }
+  if (/^(vi tri cua toi|dinh vi|toi o dau|gps)$/.test(norm)) return { action: "gps", raw };
+
+  // 3. Mặc định: Tìm kiếm thông minh (có hỗ trợ tự bật lớp hạng mục & xếp Gần -> Xa)
+  return { action: "search", query: raw, raw };
+}
+
+/* Bộ máy Nhận diện Giọng nói Tiếng Việt (Web Speech API) */
+export function isVoiceSupported() {
+  return typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+export class VoiceSearchController {
+  constructor() {
+    this.recognition = null;
+    this.listening = false;
+  }
+
+  stop() {
+    this.listening = false;
+    try { this.recognition?.stop(); } catch {}
+    this.recognition = null;
+  }
+
+  start({ onStart, onInterim, onResult, onError, onEnd }) {
+    if (!isVoiceSupported()) {
+      if (onError) onError("unsupported");
+      return false;
+    }
+    this.stop();
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new SpeechRec();
+    rec.lang = "vi-VN";
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+
+    let finalText = "";
+    this.recognition = rec;
+    this.listening = true;
+
+    rec.onstart = () => { if (onStart) onStart(); };
+    rec.onresult = (ev) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const txt = ev.results[i][0]?.transcript || "";
+        if (ev.results[i].isFinal) finalText += txt;
+        else interim += txt;
+      }
+      const live = (finalText || interim).trim();
+      if (live && onInterim) onInterim(live);
+    };
+    rec.onerror = (ev) => {
+      this.listening = false;
+      if (onError) onError(ev.error || "error");
+    };
+    rec.onend = () => {
+      this.listening = false;
+      this.recognition = null;
+      if (finalText.trim() && onResult) onResult(finalText.trim());
+      if (onEnd) onEnd();
+    };
+
+    try {
+      rec.start();
+      return true;
+    } catch {
+      this.listening = false;
+      if (onError) onError("start-failed");
+      return false;
+    }
+  }
+}
