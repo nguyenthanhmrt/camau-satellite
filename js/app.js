@@ -88,6 +88,7 @@ import {
   discoverAllCategoriesInBounds,
   fetchMultiPoiLayers,
   getPoiLayer,
+  parseNearbyQuery,
   searchUniversalOnline
 } from "./universal-search.js";
 
@@ -186,6 +187,7 @@ const state = {
   discoveredCounts: {},
   lastPoiScanCenter: null,
   autoScanPoi: localStorage.getItem(STORAGE_KEYS.autoScanPoi) === "1",
+  userGpsPos: null,
   civicOsmExtras: [],
   recentPlaces: loadJsonArray(STORAGE_KEYS.recentPlaces)
 };
@@ -655,6 +657,27 @@ function formatArea(sqM) {
   if (sqM >= 1_000_000) return `${(sqM / 1_000_000).toFixed(2)} km² (${(sqM / 10000).toFixed(1)} ha)`;
   if (sqM >= 10_000) return `${(sqM / 10000).toFixed(2)} ha (${Math.round(sqM).toLocaleString("vi-VN")} m²)`;
   return `${Math.round(sqM).toLocaleString("vi-VN")} m²`;
+}
+
+function getDistanceOrigin(preferGps = true) {
+  if (preferGps && state.userGpsPos && Date.now() - state.userGpsPos.at < 600000) {
+    return { lat: state.userGpsPos.lat, lng: state.userGpsPos.lng, isGps: true, label: "Cách bạn" };
+  }
+  const c = getCurrentCenter();
+  return { lat: c.lat, lng: c.lng, isGps: false, label: "Cách tâm" };
+}
+
+async function resolveNearbyOriginAsync() {
+  if (state.userGpsPos && Date.now() - state.userGpsPos.at < 300000) {
+    return { lat: state.userGpsPos.lat, lng: state.userGpsPos.lng, isGps: true, label: "Cách bạn" };
+  }
+  const gps = await tryFastGpsOrigin(1700);
+  if (gps) {
+    state.userGpsPos = { lat: gps.lat, lng: gps.lng, at: Date.now() };
+    return { lat: gps.lat, lng: gps.lng, isGps: true, label: "Cách bạn" };
+  }
+  const c = getCurrentCenter();
+  return { lat: c.lat, lng: c.lng, isGps: false, label: "Cách tâm" };
 }
 
 function getCurrentCenter() {
@@ -1747,11 +1770,11 @@ async function discoverCurrentAreaCategories(autoEnableFound = false, forceRefre
 function syncPoiItemsFromPool() {
   if (!state.activePoiLayers.length) { clearPoiMarkersOnly(); return; }
   const activeSet = new Set(state.activePoiLayers);
-  const center = getCurrentCenter();
+  const origin = getDistanceOrigin(true);
   const pool = state.discoveredPoiItems.length ? state.discoveredPoiItems : state.poiItems;
   const filtered = pool
     .filter((it) => activeSet.has(it.layerId))
-    .map((it) => ({ ...it, dist: haversineMeters(center.lat, center.lng, it.lat, it.lng) }))
+    .map((it) => ({ ...it, dist: haversineMeters(origin.lat, origin.lng, it.lat, it.lng), distLabel: origin.label }))
     .sort((a, b) => a.dist - b.dist);
 
   state.poiItems = filtered;
@@ -1848,7 +1871,7 @@ function renderPoiResultCards(items) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "poi-card";
-    card.innerHTML = `<strong>${poi.icon} ${poi.name}</strong><span>Cách ${formatDistance(poi.dist)}</span>`;
+    card.innerHTML = `<strong>${poi.icon} ${poi.name}</strong><span>${poi.distLabel || "Cách tâm"} ${formatDistance(poi.dist)}</span>`;
     card.addEventListener("click", () => focusPlace(poi, true));
     frag.appendChild(card);
   });
@@ -2393,10 +2416,10 @@ function renderCivicLayer() {
     return;
   }
 
-  const center = getCurrentCenter();
+  const origin = getDistanceOrigin(true);
   const frag = document.createDocumentFragment();
   activeList
-    .map((item) => ({ item, dist: haversineMeters(center.lat, center.lng, item.lat, item.lng) }))
+    .map((item) => ({ item, dist: haversineMeters(origin.lat, origin.lng, item.lat, item.lng) }))
     .sort((a, b) => a.dist - b.dist)
     .slice(0, 24)
     .forEach(({ item, dist }) => {
@@ -2406,7 +2429,7 @@ function renderCivicLayer() {
       row.innerHTML = `
         <button type="button" class="crm-item-main">
           <strong><span>${grp.icon}</span> ${item.name}</strong>
-          <span>${item.address || grp.name} · Cách ${formatDistance(dist)}</span>
+          <span>${item.address || grp.name} · ${origin.label} ${formatDistance(dist)}</span>
         </button>
         <div class="crm-item-btns">
           <button type="button" class="ghost-icon sm" data-cact="3d" title="Bay 3D tới cơ quan">🛸</button>
@@ -2733,6 +2756,7 @@ function locateUserGPS() {
     (pos) => {
       el.btnGPS.classList.remove("active");
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+      state.userGpsPos = { lat, lng, at: Date.now() };
       gpsLayer.clearLayers();
       L.circle([lat, lng], { radius: Math.min(accuracy || 50, 500), color: "#38bdf8", weight: 1.5, fillColor: "#38bdf8", fillOpacity: 0.16 }).addTo(gpsLayer);
       L.marker([lat, lng], { icon: L.divIcon({ className: "", html: '<div class="gps-dot"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(gpsLayer);
@@ -2810,13 +2834,23 @@ function renderSearchQuickChips() {
   if (!el.searchQuickChips) return;
   el.searchQuickChips.innerHTML = "";
   const frag = document.createDocumentFragment();
+  const nearBtn = document.createElement("button");
+  nearBtn.type = "button";
+  nearBtn.className = "recent-chip";
+  nearBtn.textContent = "📍 Gần đây nhất";
+  nearBtn.addEventListener("click", async () => {
+    el.searchInput.value = "Gần đây";
+    await handleSearch(new Event("submit"));
+  });
+  frag.appendChild(nearBtn);
+
   POI_LAYERS.slice(0, 8).forEach((cat) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "recent-chip";
     b.textContent = `${cat.icon} ${cat.short}`;
     b.addEventListener("click", async () => {
-      el.searchInput.value = cat.label;
+      el.searchInput.value = `${cat.short} gần đây`;
       await handleSearch(new Event("submit"));
     });
     frag.appendChild(b);
@@ -2844,20 +2878,46 @@ function updateSearchIntentBanner(rawQuery) {
   el.searchIntentBanner.classList.remove("hidden");
 }
 
-function renderSearchResultRows(items) {
+function sortPlacesNearestFirst(items, origin) {
+  const seen = [];
+  const out = [];
+  for (const p of items) {
+    if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
+    const dist = haversineMeters(origin.lat, origin.lng, p.lat, p.lng);
+    const nKey = normalizeVi(p.name);
+    const isDup = seen.some(
+      (s) => (s.nKey === nKey && haversineMeters(s.lat, s.lng, p.lat, p.lng) < 100) || haversineMeters(s.lat, s.lng, p.lat, p.lng) < 25
+    );
+    if (!isDup) {
+      seen.push({ nKey, lat: p.lat, lng: p.lng });
+      out.push({ ...p, dist, distLabel: origin.label });
+    }
+  }
+  out.sort((a, b) => a.dist - b.dist);
+  return out;
+}
+
+function renderSearchResultRows(items, sortHeader = "") {
   el.searchResults.innerHTML = "";
+  if (sortHeader && items.length) {
+    const note = document.createElement("div");
+    note.className = "search-sort-note";
+    note.textContent = sortHeader;
+    el.searchResults.appendChild(note);
+  }
   if (!items.length) {
     el.searchResults.innerHTML = '<div class="search-item"><span>Không tìm thấy kết quả phù hợp — thử bấm "Tìm" để quét trực tuyến toàn tỉnh.</span></div>';
     return;
   }
   const frag = document.createDocumentFragment();
-  items.slice(0, 14).forEach((place) => {
+  items.slice(0, 18).forEach((place) => {
     const wrap = document.createElement("div");
     wrap.className = "search-item-row";
     const item = document.createElement("button");
     item.type = "button";
     item.className = "search-item";
-    item.innerHTML = `<strong>${place.icon || "📍"} ${place.name}</strong><span>${place.desc || place.tag || ""}</span>`;
+    const distHtml = Number.isFinite(place.dist) ? `<span class="dist-pill">${formatDistance(place.dist)}</span>` : "";
+    item.innerHTML = `<strong>${place.icon || "📍"} ${place.name} ${distHtml}</strong><span>${place.desc || place.tag || ""}</span>`;
     item.addEventListener("click", () => { addRecentPlace(place); closePanels(); focusPlace(place, true); });
 
     const navBtn = document.createElement("button");
@@ -2878,36 +2938,48 @@ async function handleSearch(ev) {
   ev.preventDefault();
   const q = el.searchInput.value.trim(); if (!q) { renderSearchSuggestions(""); return; }
   updateSearchIntentBanner(q);
-  const center = getCurrentCenter();
-  const normalized = normalizeVi(q);
 
-  const unit64Hits = MERGED_UNITS_64.filter((u) => matchVi(`${u.name} ${u.detail}`, normalized)).map(unit64ToPlace);
-  const crmHits = state.crmUnlocked ? state.customers.filter((c) => matchVi(`${c.name} ${c.phone || ""} ${c.address || ""}`, normalized)).map(customerToPlace) : [];
-  const civicHits = getAllCivicPlaces().filter((p) => matchVi(`${p.name} ${p.address || ""} ${p.desc || ""}`, normalized)).map(civicToPlace);
-  const localHits = getAllPlaces().filter((p) => matchVi(`${p.name} ${p.shortName || ""} ${p.desc || ""}`, normalized));
-  const cachedPoiHits = state.poiItems.filter((p) => matchVi(`${p.name} ${p.tag || ""} ${p.desc || ""}`, normalized));
+  const { isNearby, cleanQuery, cleanNorm } = parseNearbyQuery(q);
+  const intent = detectPoiLayerIntent(q);
+  const shouldSortNearest = isNearby || Boolean(intent);
+  const origin = shouldSortNearest ? await resolveNearbyOriginAsync() : getDistanceOrigin(true);
+  const sortNote = `📍 Xếp từ Gần → Xa (${origin.isGps ? "từ vị trí GPS của bạn" : "từ tâm bản đồ đang xem"})`;
 
-  const instantLocal = [...cachedPoiHits, ...civicHits, ...crmHits, ...unit64Hits, ...localHits];
-  if (instantLocal.length) renderSearchResultRows(instantLocal);
-  else el.searchResults.innerHTML = '<div class="search-item"><span>🔎 Đang quét quán ăn, cafe, tạp hóa & địa điểm quanh vùng…</span></div>';
+  const matchKey = cleanNorm || normalizeVi(q);
+  const filterPool = (arr, getText) => (isNearby && !cleanNorm ? arr : arr.filter((x) => matchVi(getText(x), matchKey)));
 
-  const { results: remoteHits } = await searchUniversalOnline(q, center);
-  const combined = [...instantLocal, ...remoteHits];
-  renderSearchResultRows(combined);
+  const poiSource = state.discoveredPoiItems.length ? state.discoveredPoiItems : state.poiItems;
+  const cachedPoiHits = filterPool(poiSource, (p) => `${p.name} ${p.tag || ""} ${p.desc || ""}`);
+  const civicHits = filterPool(getAllCivicPlaces(), (p) => `${p.name} ${p.address || ""} ${p.desc || ""}`).map(civicToPlace);
+  const crmHits = state.crmUnlocked ? filterPool(state.customers, (c) => `${c.name} ${c.phone || ""} ${c.address || ""}`).map(customerToPlace) : [];
+  const unit64Hits = cleanNorm ? MERGED_UNITS_64.filter((u) => matchVi(`${u.name} ${u.detail}`, matchKey)).map(unit64ToPlace) : [];
+  const localHits = filterPool(getAllPlaces(), (p) => `${p.name} ${p.shortName || ""} ${p.desc || ""}`);
+
+  const instantLocal = sortPlacesNearestFirst([...cachedPoiHits, ...civicHits, ...crmHits, ...unit64Hits, ...localHits], origin);
+  if (instantLocal.length) renderSearchResultRows(instantLocal, sortNote);
+  else el.searchResults.innerHTML = `<div class="search-item"><span>🔎 Đang tìm "${cleanQuery || "địa điểm gần đây"}" và xếp từ gần đến xa…</span></div>`;
+
+  const { results: remoteHits } = await searchUniversalOnline(q, origin);
+  const combined = sortPlacesNearestFirst([...instantLocal, ...remoteHits], origin);
+  renderSearchResultRows(combined, sortNote);
 }
 
 function renderSearchSuggestions(filterText) {
   updateSearchIntentBanner(filterText);
-  const q = normalizeVi(filterText);
+  const { isNearby, cleanNorm } = parseNearbyQuery(filterText);
+  const origin = getDistanceOrigin(true);
+  const poiSource = state.discoveredPoiItems.length ? state.discoveredPoiItems : state.poiItems;
   const pool = [
-    ...state.poiItems,
+    ...poiSource,
     ...getAllCivicPlaces().map(civicToPlace),
     ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []),
     ...MERGED_UNITS_64.map(unit64ToPlace),
     ...getAllPlaces()
   ];
-  const localMatches = pool.filter((p) => !q || matchVi(`${p.name} ${p.shortName || ""} ${p.desc || ""}`, q)).slice(0, 8);
-  renderSearchResultRows(localMatches);
+  const matched = pool.filter((p) => !cleanNorm || matchVi(`${p.name} ${p.shortName || ""} ${p.desc || ""}`, cleanNorm));
+  const sorted = sortPlacesNearestFirst(matched, origin).slice(0, 10);
+  const note = isNearby || !cleanNorm ? `📍 Gần → Xa (${origin.isGps ? "từ GPS của bạn" : "từ tâm bản đồ"})` : "";
+  renderSearchResultRows(sorted, note);
 }
 
 function closePanels() {
@@ -2955,19 +3027,20 @@ async function navigateDirectlyTo(place) {
   await calculateNavigationRoutes();
 }
 
-function tryFastGpsOrigin() {
+function tryFastGpsOrigin(timeoutMs = 2400) {
   return new Promise((resolve) => {
     if (!navigator.geolocation) { resolve(null); return; }
     let settled = false;
-    const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, 2400);
+    const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, timeoutMs);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (settled) return;
         settled = true; clearTimeout(timer);
+        state.userGpsPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, at: Date.now() };
         resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, name: "Vị trí GPS của tôi" });
       },
       () => { if (!settled) { settled = true; clearTimeout(timer); resolve(null); } },
-      { enableHighAccuracy: false, timeout: 2200, maximumAge: 60000 }
+      { enableHighAccuracy: false, timeout: Math.max(1200, timeoutMs - 200), maximumAge: 60000 }
     );
   });
 }

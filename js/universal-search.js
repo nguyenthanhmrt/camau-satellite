@@ -225,9 +225,27 @@ export function getPoiLayer(id) {
   return POI_LAYERS.find((l) => l.id === id) || POI_LAYERS[POI_LAYERS.length - 1];
 }
 
+/* Tách cụm từ "gần đây / gần nhất / quanh đây / lân cận" khỏi truy vấn tìm kiếm */
+export function parseNearbyQuery(rawQuery) {
+  const orig = String(rawQuery || "").trim();
+  const norm = normalizeVi(orig);
+  const nearbyRe = /\b(gan day|gan nhat|gan toi|xung quanh|quanh day|lan can|near me|nearby)\b/g;
+  const isNearby = nearbyRe.test(norm);
+  const cleanNorm = norm.replace(nearbyRe, " ").replace(/\s+/g, " ").trim();
+  // Nếu bỏ cụm "gần đây" mà vẫn còn từ khóa, loại bỏ cụm tương đương khỏi bản gốc (giữ dấu đẹp cho API)
+  const cleanOrig = isNearby
+    ? orig
+        .replace(/(gần\s*đây|gần\s*nhất|gần\s*tôi|xung\s*quanh|quanh\s*đây|lân\s*cận|gan\s*day|gan\s*nhat|gan\s*toi|xung\s*quanh|quanh\s*day|lan\s*can|near\s*me|nearby)/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    : orig;
+  return { isNearby, cleanQuery: cleanOrig || cleanNorm, cleanNorm };
+}
+
 /* Nhận diện ý định tìm kiếm ngành hàng tự nhiên theo độ khớp dài nhất (Longest Match) */
 export function detectPoiLayerIntent(rawQuery) {
-  const q = normalizeVi(rawQuery);
+  const { cleanNorm } = parseNearbyQuery(rawQuery);
+  const q = cleanNorm || normalizeVi(rawQuery);
   if (!q || q.length < 2) return null;
   let bestLayer = null;
   let bestScore = 0;
@@ -480,11 +498,19 @@ export async function fetchMultiPoiLayers(center, layerIds, radiusMeters = 2500,
 
 /* Tìm kiếm linh hoạt đa nguồn: Photon (ưu tiên gần tâm) + Nominatim + Overpass tên quán/ngành hàng */
 export async function searchUniversalOnline(rawQuery, center) {
-  const q = String(rawQuery || "").trim();
-  if (!q) return { results: [], intentLayer: null };
+  const { isNearby, cleanQuery } = parseNearbyQuery(rawQuery);
+  const q = cleanQuery || String(rawQuery || "").trim();
+  if (!q && !isNearby) return { results: [], intentLayer: null, isNearby: false };
 
-  const intentLayer = detectPoiLayerIntent(q);
+  const intentLayer = q ? detectPoiLayerIntent(q) : null;
   const inCaMauBounds = (lat, lng) => lat >= 8.45 && lat <= 9.70 && lng >= 104.55 && lng <= 105.98;
+
+  // Nếu người dùng chỉ gõ "gần đây" / "quanh đây" (không nêu tên cụ thể) -> quét tất cả địa điểm quanh vị trí
+  if (!q && isNearby) {
+    const disc = await discoverAllCategoriesInBounds(null, center, false);
+    const items = disc ? disc.items.slice(0, 24) : [];
+    return { results: items, intentLayer: null, isNearby: true };
+  }
 
   const photonPromise = (async () => {
     try {
@@ -581,5 +607,5 @@ export async function searchUniversalOnline(rawQuery, center) {
   }
   out.sort((a, b) => (a.dist ?? 999999) - (b.dist ?? 999999));
 
-  return { results: out.slice(0, 22), intentLayer };
+  return { results: out.slice(0, 22), intentLayer, isNearby };
 }
