@@ -120,8 +120,8 @@ export const CAMAU_CIVIC_PLACES = [
     address: "Số 09, Đường số 2, Phường An Xuyên, Tỉnh Cà Mau (CA P.2 cũ)",
     phone: "02903831107",
     hotline: "113",
-    lat: 9.1768,
-    lng: 105.1494,
+    lat: 9.17992,
+    lng: 105.1474,
     desc: "Trụ sở Công an Phường An Xuyên sau sáp nhập (phụ trách địa bàn P.1, P.2, P.9, P.Tân Xuyên & xã An Xuyên cũ). Trực ban 24/7."
   },
   {
@@ -250,8 +250,8 @@ export const CAMAU_CIVIC_PLACES = [
     name: "UBND & TTPVHCC Phường An Xuyên",
     address: "Số 07, Đường số 2, Khóm 4, Phường An Xuyên, Tỉnh Cà Mau",
     phone: "02903832281",
-    lat: 9.1765,
-    lng: 105.1498,
+    lat: 9.17957,
+    lng: 105.14765,
     desc: "Trụ sở HĐND, UBND & Trung tâm Phục vụ Hành chính công Phường An Xuyên (gộp P.1, P.2, P.9, Tân Xuyên & xã An Xuyên cũ). Web: anxuyen.camau.gov.vn."
   },
   {
@@ -289,8 +289,8 @@ export const CAMAU_CIVIC_PLACES = [
     groupId: "ubnd",
     name: "UBND Phường Bạc Liêu",
     address: "Số 12 Trần Phú, Phường Bạc Liêu, Tỉnh Cà Mau",
-    lat: 9.28667,
-    lng: 105.72299,
+    lat: 9.28625,
+    lng: 105.72375,
     desc: "Trụ sở UBND Phường Bạc Liêu (đơn vị cấp phường đông dân nhất Tỉnh Cà Mau mới sau sáp nhập)."
   },
   {
@@ -328,6 +328,114 @@ export const CAMAU_CIVIC_PLACES = [
     lat: 9.2962,
     lng: 105.4718,
     desc: "Trụ sở UBND Phường Láng Tròn, Tỉnh Cà Mau."
+  },
+  {
+    id: "civ_ubnd_datmui",
+    groupId: "ubnd",
+    name: "UBND Xã Đất Mũi",
+    address: "Trung tâm Xã Đất Mũi, Tỉnh Cà Mau",
+    lat: 8.60075,
+    lng: 104.75787,
+    desc: "Trụ sở UBND Xã Đất Mũi (đơn vị cấp xã có diện tích lớn nhất Tỉnh Cà Mau mới)."
+  },
+  {
+    id: "civ_ubnd_damdoi",
+    groupId: "ubnd",
+    name: "UBND Xã Đầm Dơi",
+    address: "Khu trung tâm Xã Đầm Dơi (TT. Đầm Dơi cũ), Tỉnh Cà Mau",
+    lat: 8.99228,
+    lng: 105.19757,
+    desc: "Trụ sở UBND Xã Đầm Dơi sau sáp nhập TT. Đầm Dơi, Tân Duyệt, Tân Dân & phần Tạ An Khương."
+  },
+  {
+    id: "civ_ubnd_namcan",
+    groupId: "ubnd",
+    name: "UBND Xã Năm Căn",
+    address: "Trung tâm Xã Năm Căn (TT. Năm Căn cũ), Tỉnh Cà Mau",
+    lat: 8.75984,
+    lng: 104.99413,
+    desc: "Trụ sở UBND Xã Năm Căn (gộp xã Hàng Vịnh & phần TT. Năm Căn, Hàm Rồng cũ)."
+  },
+  {
+    id: "civ_ubnd_songdoc",
+    groupId: "ubnd",
+    name: "UBND Xã Sông Đốc",
+    address: "Trung tâm Xã Sông Đốc (TT. Sông Đốc cũ), Tỉnh Cà Mau",
+    lat: 9.03802,
+    lng: 104.82227,
+    desc: "Trụ sở UBND Xã Sông Đốc (gồm TT. Sông Đốc, cụm đảo Hòn Chuối & phần xã Phong Điền cũ)."
+  },
+  {
+    id: "civ_ubnd_cainuoc",
+    groupId: "ubnd",
+    name: "UBND Xã Cái Nước",
+    address: "Trung tâm Xã Cái Nước (TT. Cái Nước cũ), Tỉnh Cà Mau",
+    lat: 8.93946,
+    lng: 105.01611,
+    desc: "Trụ sở UBND Xã Cái Nước, trung tâm khu vực giữa QL1A đi Năm Căn."
+  },
+  {
+    id: "civ_ubnd_thoibinh",
+    groupId: "ubnd",
+    name: "UBND Xã Thới Bình",
+    address: "Trung tâm Xã Thới Bình, Tỉnh Cà Mau",
+    lat: 9.34807,
+    lng: 105.11184,
+    desc: "Trụ sở UBND Xã Thới Bình (gộp TT. Thới Bình & xã Thới Bình cũ)."
+  },
+  {
+    id: "civ_ubnd_tvt",
+    groupId: "ubnd",
+    name: "UBND Xã Trần Văn Thời",
+    address: "Trung tâm Xã Trần Văn Thời, Tỉnh Cà Mau",
+    lat: 9.0858,
+    lng: 104.94944,
+    desc: "Trụ sở UBND Xã Trần Văn Thời sau sắp xếp 2025."
+  },
+  {
+    id: "civ_ubnd_uminh",
+    groupId: "ubnd",
+    name: "UBND Xã U Minh",
+    address: "Trung tâm Xã U Minh, Tỉnh Cà Mau",
+    lat: 9.44455,
+    lng: 104.88956,
+    desc: "Trụ sở UBND Xã U Minh (gộp Khánh Tiến, Khánh Hòa & phần Khánh Thuận, Khánh Lâm cũ)."
+  },
+  {
+    id: "civ_ubnd_phuoclong",
+    groupId: "ubnd",
+    name: "UBND Xã Phước Long",
+    address: "Trung tâm Xã Phước Long, Tỉnh Cà Mau",
+    lat: 9.4365,
+    lng: 105.46382,
+    desc: "Trụ sở UBND Xã Phước Long (gộp TT. Phước Long & xã Vĩnh Phú Đông cũ)."
+  },
+  {
+    id: "civ_ubnd_hongdan",
+    groupId: "ubnd",
+    name: "UBND Xã Hồng Dân",
+    address: "Trung tâm Xã Hồng Dân (TT. Ngan Dừa cũ), Tỉnh Cà Mau",
+    lat: 9.5378,
+    lng: 105.44569,
+    desc: "Trụ sở UBND Xã Hồng Dân (gộp TT. Ngan Dừa, xã Lộc Ninh & Ninh Hòa cũ)."
+  },
+  {
+    id: "civ_ubnd_ganhhao",
+    groupId: "ubnd",
+    name: "UBND Xã Gành Hào",
+    address: "Trung tâm Xã Gành Hào (TT. Gành Hào cũ), Tỉnh Cà Mau",
+    lat: 9.08301,
+    lng: 105.43721,
+    desc: "Trụ sở UBND Xã Gành Hào cửa biển Đông (gộp TT. Gành Hào & xã Long Điền Tây cũ)."
+  },
+  {
+    id: "civ_ubnd_hoabinh",
+    groupId: "ubnd",
+    name: "UBND Xã Hòa Bình",
+    address: "Trung tâm Xã Hòa Bình (TT. Hòa Bình cũ), Tỉnh Cà Mau",
+    lat: 9.2707,
+    lng: 105.62775,
+    desc: "Trụ sở UBND Xã Hòa Bình trên trục QL1A nối Bạc Liêu – Giá Rai."
   },
 
   /* ----- TÒA ÁN, VIỆN KIỂM SÁT, KHO BẠC & SỞ NGÀNH (SAU SÁP NHẬP 2025) ----- */

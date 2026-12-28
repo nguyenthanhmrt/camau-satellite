@@ -103,13 +103,35 @@ function summarizeMainRoad(steps) {
 export async function fetchTurnByTurnRoutes(origin, destination, modeId = "moto") {
   const mode = NAV_MODES.find((m) => m.id === modeId) || NAV_MODES[0];
   const coordStr = `${origin.lng.toFixed(6)},${origin.lat.toFixed(6)};${destination.lng.toFixed(6)},${destination.lat.toFixed(6)}`;
-  const profile = mode.osrmProfile === "foot" ? "driving" : mode.osrmProfile;
-  const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true&alternatives=true`;
 
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("OSRM error");
-  const data = await res.json();
-  if (!data.routes || !data.routes.length) throw new Error("No routes");
+  // Hỗ trợ đúng profile Đi bộ (foot) thật & máy chủ OSRM dự phòng khi server chính bận
+  const endpoints = mode.id === "walk"
+    ? [
+        `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coordStr}?overview=full&geometries=geojson&steps=true&alternatives=true`,
+        `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true&alternatives=true`
+      ]
+    : [
+        `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true&alternatives=true`,
+        `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true&alternatives=true`
+      ];
+
+  let data = null;
+  for (const url of endpoints) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 9000);
+      const res = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(tid);
+      if (res.ok) {
+        const j = await res.json();
+        if (j && j.routes && j.routes.length) {
+          data = j;
+          break;
+        }
+      }
+    } catch {}
+  }
+  if (!data) throw new Error("No routes");
 
   return data.routes.slice(0, 3).map((r, idx) => {
     const leg = r.legs && r.legs[0];
@@ -129,8 +151,15 @@ export async function fetchTurnByTurnRoutes(origin, destination, modeId = "moto"
   });
 }
 
-export function speakVi(text, enabled = true) {
-  if (!enabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+let lastSpokenText = "";
+let lastSpokenAt = 0;
+
+export function speakVi(text, enabled = true, minGapMs = 2600) {
+  if (!enabled || !text || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const now = Date.now();
+  if (text === lastSpokenText && now - lastSpokenAt < minGapMs) return;
+  lastSpokenText = text;
+  lastSpokenAt = now;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
@@ -141,6 +170,35 @@ export function speakVi(text, enabled = true) {
     if (viVoice) utter.voice = viVoice;
     window.speechSynthesis.speak(utter);
   } catch {}
+}
+
+let wakeLockSentinel = null;
+
+export async function requestNavWakeLock() {
+  try {
+    if (typeof navigator !== "undefined" && navigator.wakeLock && !wakeLockSentinel) {
+      wakeLockSentinel = await navigator.wakeLock.request("screen");
+      wakeLockSentinel.addEventListener("release", () => { wakeLockSentinel = null; });
+    }
+  } catch {}
+}
+
+export async function releaseNavWakeLock() {
+  try {
+    if (wakeLockSentinel) {
+      await wakeLockSentinel.release();
+      wakeLockSentinel = null;
+    }
+  } catch {}
+}
+
+export function computeHeadingDeg(lat1, lng1, lat2, lng2) {
+  const toRad = (d) => (d * Math.PI) / 180;
+  const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+  const x =
+    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
 export function minDistanceToRouteMeters(lat, lng, coordsLatLng) {

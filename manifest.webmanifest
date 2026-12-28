@@ -1,7 +1,7 @@
 {
-  "name": "Cà Mau Satellite Pro v8 — Bản Đồ Vệ Tinh & Chỉ Đường Tỉnh Cà Mau",
+  "name": "Cà Mau Satellite Pro v9 — Bản Đồ Vệ Tinh & Chỉ Đường Tỉnh Cà Mau",
   "short_name": "Cà Mau Map",
-  "description": "Bản đồ vệ tinh 2D/3D Tỉnh Cà Mau (sau sáp nhập 01/07/2025), ranh giới 09 phường mới, lớp Công an/UBND, Chỉ đường giọng nói tiếng Việt & CRM thị trường.",
+  "description": "Bản đồ vệ tinh 2D/3D 60fps Tỉnh Cà Mau (64 xã/phường sau sáp nhập 2025), ranh giới độ nét cao, 57 trụ sở Công an/UBND, Chỉ đường giọng nói giữ sáng màn hình & CRM.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -200,8 +200,8 @@ export const LANDMARKS = [
     shortName: "Chùa Bà Thiên Hậu",
     name: "Chùa Bà Thiên Hậu (P. An Xuyên)",
     tag: "DI TÍCH VĂN HÓA",
-    lat: 9.1753,
-    lng: 105.1506,
+    lat: 9.17769,
+    lng: 105.14578,
     zoom: 18,
     closeZoom: 19,
     desc: "Ngôi chùa cổ kính hơn 130 năm tuổi tại 68 Lê Lợi, Phường An Xuyên (Phường 2 cũ), mang đậm dấu ấn văn hóa cộng đồng người Hoa tại Cà Mau."
@@ -252,11 +252,11 @@ export const LANDMARKS = [
     shortName: "Xã Đất Mũi",
     name: "Đất Mũi – Cực Nam Tổ Quốc",
     tag: "XÃ RỘNG NHẤT TỈNH (>271 KM²)",
-    lat: 8.6003,
-    lng: 104.7165,
-    zoom: 12,
-    closeZoom: 15,
-    desc: "Xã Đất Mũi (đơn vị hành chính rộng nhất Tỉnh Cà Mau mới sau sáp nhập) — mũi đất phù sa lấn biển cực Nam Tổ quốc ngắm mặt trời mọc biển Đông, lặn biển Tây."
+    lat: 8.60793,
+    lng: 104.71934,
+    zoom: 13,
+    closeZoom: 16,
+    desc: "Cột cờ & Mốc tọa độ GPS 0001 tại Xã Đất Mũi (đơn vị hành chính rộng nhất Tỉnh Cà Mau mới sau sáp nhập) — mũi đất phù sa lấn biển cực Nam Tổ quốc."
   },
   {
     id: "bac-lieu-sq",

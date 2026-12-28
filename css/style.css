@@ -341,7 +341,7 @@ html, body {
 .measure-readout { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: #f8fafc; }
 .strip-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
-.floating-panel { position: absolute; top: calc(var(--safe-top) + 48px); left: 10px; right: 10px; max-width: 420px; margin-left: auto; z-index: 28; background: var(--bg-glass-strong); border: 1px solid var(--border-glass); border-radius: var(--radius-lg); padding: 12px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--shadow); animation: popIn 0.16s ease-out; }
+.floating-panel { position: absolute; top: calc(var(--safe-top) + 48px); left: 10px; right: 10px; max-width: 420px; margin-left: auto; z-index: 28; background: var(--bg-glass-strong); border: 1px solid var(--border-glass); border-radius: var(--radius-lg); padding: 12px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: var(--shadow); animation: popIn 0.14s ease-out; contain: layout style; }
 @keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .panel-header.sub { margin-top: 11px; margin-bottom: 7px; }
@@ -370,7 +370,7 @@ html, body {
 .search-item span { display: block; font-size: 11px; color: var(--text-sub); margin-top: 2px; }
 
 /* Detail Card */
-.detail-card { position: absolute; left: 10px; right: 58px; bottom: calc(var(--safe-bottom) + 124px); max-width: 400px; z-index: 22; background: var(--bg-glass-strong); border: 1px solid var(--border-glass); border-radius: var(--radius-lg); padding: 11px 12px; backdrop-filter: blur(18px); box-shadow: var(--shadow); animation: slideUp 0.18s ease-out; }
+.detail-card { position: absolute; left: 10px; right: 58px; bottom: calc(var(--safe-bottom) + 124px); max-width: 400px; z-index: 22; background: var(--bg-glass-strong); border: 1px solid var(--border-glass); border-radius: var(--radius-lg); padding: 11px 12px; backdrop-filter: blur(12px); box-shadow: var(--shadow); animation: slideUp 0.15s ease-out; contain: layout style; }
 @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .detail-tag { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; color: var(--accent); margin-bottom: 2px; }
@@ -444,4 +444,53 @@ html, body {
 @media (min-width: 640px) {
   .brand-text p { max-width: 290px; }
   .detail-card { right: auto; width: 400px; }
+}
+
+/* Performance 60fps: tạm tắt GPU blur trong lúc kéo/zoom bản đồ để mượt trên Android */
+.app-shell.is-moving .brand-pill,
+.app-shell.is-moving .tool-chip,
+.app-shell.is-moving .landmark-pill,
+.app-shell.is-moving .cat-pill,
+.app-shell.is-moving .mono-meta,
+.app-shell.is-moving .detail-card,
+.app-shell.is-moving .floating-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.nav-speed-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.nav-car-marker {
+  transition: transform 0.22s linear;
+  will-change: transform;
+}
+
+.recent-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.recent-chip {
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 197, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  cursor: pointer;
 }

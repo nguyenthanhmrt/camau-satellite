@@ -107,6 +107,8 @@ export class Satellite3DController {
     this.crmMarkers = [];
     this.civicMarkers = [];
     this.pendingRouteLatLng = null;
+    this.pendingUnitsGeoJson = null;
+    this.units64Visible = false;
   }
 
   _resolveStyle(mode) {
@@ -139,6 +141,7 @@ export class Satellite3DController {
       this.map.on("style.load", () => {
         this.applySolarLighting(this.solarHour);
         if (this.pendingRouteLatLng) this._applyRouteLayer(this.pendingRouteLatLng);
+        if (this.units64Visible && this.pendingUnitsGeoJson) this._applyUnits64Layer(this.pendingUnitsGeoJson);
       });
       this.map.on("dragstart", () => {
         if (this.orbiting) this.stopOrbit();
@@ -276,6 +279,49 @@ export class Satellite3DController {
     this.map.addSource("crm-route-src", { type: "geojson", data: geojson });
     this.map.addLayer({ id: "crm-route-glow", type: "line", source: "crm-route-src", paint: { "line-color": "#fb7185", "line-width": 9, "line-opacity": 0.35 } });
     this.map.addLayer({ id: "crm-route-line", type: "line", source: "crm-route-src", paint: { "line-color": "#f43f5e", "line-width": 4, "line-opacity": 0.95 } });
+  }
+
+  /* Vẽ lớp ranh giới 64 Xã/Phường trực tiếp bằng WebGL 60fps trên nền 3D */
+  setUnits64Layer(geojson, visible = true) {
+    this.pendingUnitsGeoJson = geojson;
+    this.units64Visible = visible;
+    if (!this.map) return;
+    if (!visible) { this.clearUnits64Layer(); return; }
+    if (this.map.isStyleLoaded()) this._applyUnits64Layer(geojson);
+  }
+
+  clearUnits64Layer() {
+    this.units64Visible = false;
+    if (!this.map || !this.map.isStyleLoaded()) return;
+    if (this.map.getLayer("units64-outline")) this.map.removeLayer("units64-outline");
+    if (this.map.getLayer("units64-fill")) this.map.removeLayer("units64-fill");
+    if (this.map.getSource("units64-src")) this.map.removeSource("units64-src");
+  }
+
+  _applyUnits64Layer(geojson) {
+    if (!this.map || !geojson) return;
+    const src = this.map.getSource("units64-src");
+    if (src) { src.setData(geojson); return; }
+    this.map.addSource("units64-src", { type: "geojson", data: geojson });
+    this.map.addLayer({
+      id: "units64-fill",
+      type: "fill",
+      source: "units64-src",
+      paint: {
+        "fill-color": ["get", "color"],
+        "fill-opacity": ["case", ["get", "isWard"], 0.2, 0.08]
+      }
+    });
+    this.map.addLayer({
+      id: "units64-outline",
+      type: "line",
+      source: "units64-src",
+      paint: {
+        "line-color": ["get", "color"],
+        "line-width": ["case", ["get", "isWard"], 2.4, 1.3],
+        "line-opacity": 0.9
+      }
+    });
   }
 
   syncMarkers(places, activeId, onSelect) {
