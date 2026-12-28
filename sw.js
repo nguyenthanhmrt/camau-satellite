@@ -1,4 +1,4 @@
-const CACHE_NAME = "camau-sat-v6.1";
+const CACHE_NAME = "camau-sat-v7";
 const TILE_CACHE_NAME = "camau-sat-tiles-v6";
 const SHELL_ASSETS = [
   "./",
@@ -11,6 +11,7 @@ const SHELL_ASSETS = [
   "./js/storage-pro.js",
   "./js/gis-pro.js",
   "./js/civic-layers.js",
+  "./js/navigation.js",
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",

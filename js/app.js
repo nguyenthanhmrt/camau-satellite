@@ -63,6 +63,14 @@ import {
   fetchOsmCivicExtras,
   getCivicGroup
 } from "./civic-layers.js";
+import {
+  computeEtaString,
+  fetchTurnByTurnRoutes,
+  formatNavDist,
+  formatNavDuration,
+  minDistanceToRouteMeters,
+  speakVi
+} from "./navigation.js";
 
 const STORAGE_KEYS = {
   basemap: "camau_sat_basemap_v4",
@@ -113,6 +121,18 @@ const state = {
   poiItems: [],
   poiColor: "#38bdf8",
   pickingForCrm: false,
+  pickTarget: null, // null | "crm" | "navA" | "navB"
+  navOrigin: null,
+  navDestination: null,
+  navMode: "moto",
+  navRoutes: [],
+  navSelectedIdx: 0,
+  navVoiceOn: true,
+  navLiveActive: false,
+  navWatchId: null,
+  navDemoTimer: null,
+  navCurrentStepIdx: 0,
+  navSuggestField: null,
   drawingZone: false,
   zoneDraftPoints: [],
   selectedZoneColor: ZONE_COLORS[0].color,
@@ -145,7 +165,38 @@ const el = {
   map3d: document.getElementById("map3d"),
   crosshair: document.getElementById("crosshair"),
   pickBanner: document.getElementById("pickBanner"),
+  pickBannerText: document.getElementById("pickBannerText"),
   btnCancelPick: document.getElementById("btnCancelPick"),
+  navLiveBanner: document.getElementById("navLiveBanner"),
+  navLiveIcon: document.getElementById("navLiveIcon"),
+  navLiveDist: document.getElementById("navLiveDist"),
+  navLiveInstruction: document.getElementById("navLiveInstruction"),
+  navLiveNext: document.getElementById("navLiveNext"),
+  btnNavVoice: document.getElementById("btnNavVoice"),
+  navLiveFooter: document.getElementById("navLiveFooter"),
+  navLiveRemTime: document.getElementById("navLiveRemTime"),
+  navLiveRemMeta: document.getElementById("navLiveRemMeta"),
+  btnNavRecenter: document.getElementById("btnNavRecenter"),
+  btnNavStop: document.getElementById("btnNavStop"),
+  btnNav: document.getElementById("btnNav"),
+  navPanel: document.getElementById("navPanel"),
+  btnCloseNav: document.getElementById("btnCloseNav"),
+  navFromInput: document.getElementById("navFromInput"),
+  navToInput: document.getElementById("navToInput"),
+  btnNavUseGps: document.getElementById("btnNavUseGps"),
+  btnNavPickA: document.getElementById("btnNavPickA"),
+  btnNavPickB: document.getElementById("btnNavPickB"),
+  btnNavSwap: document.getElementById("btnNavSwap"),
+  navSuggestBox: document.getElementById("navSuggestBox"),
+  btnNavCalc: document.getElementById("btnNavCalc"),
+  navRoutesBox: document.getElementById("navRoutesBox"),
+  navRoutesList: document.getElementById("navRoutesList"),
+  btnNavStartGps: document.getElementById("btnNavStartGps"),
+  btnNavDemoDrive: document.getElementById("btnNavDemoDrive"),
+  btnNavOpenExternal: document.getElementById("btnNavOpenExternal"),
+  btnNavClear: document.getElementById("btnNavClear"),
+  navStepsList: document.getElementById("navStepsList"),
+  btnActNavTo: document.getElementById("btnActNavTo"),
   zoneDrawBanner: document.getElementById("zoneDrawBanner"),
   zoneDrawCount: document.getElementById("zoneDrawCount"),
   btnCancelZoneDraw: document.getElementById("btnCancelZoneDraw"),
@@ -337,6 +388,7 @@ const el = {
   btnCloseDetail: document.getElementById("btnCloseDetail"),
   btnCopyDetailCoord: document.getElementById("btnCopyDetailCoord"),
   btnDetailQuickPhone: document.getElementById("btnDetailQuickPhone"),
+  btnDetailNavigate: document.getElementById("btnDetailNavigate"),
   btnDetailFly3D: document.getElementById("btnDetailFly3D"),
   btnDetailStreetView: document.getElementById("btnDetailStreetView"),
   btnDetailDirections: document.getElementById("btnDetailDirections"),
@@ -406,6 +458,8 @@ let radarTileLayer = null;
 let heatmapLayer = null;
 let markerLayer;
 let civicLayer;
+let navLayer;
+let navCarMarker = null;
 let poiLayer;
 let customerLayer;
 let zoneLayer;
@@ -524,6 +578,7 @@ function initMap() {
   zoneDraftLayer = L.layerGroup().addTo(map);
   markerLayer = L.layerGroup().addTo(map);
   civicLayer = L.layerGroup().addTo(map);
+  navLayer = L.layerGroup().addTo(map);
   poiLayer = L.layerGroup().addTo(map);
   customerLayer = L.layerGroup().addTo(map);
   crmRouteLayer = L.layerGroup().addTo(map);
@@ -858,17 +913,29 @@ async function openMapActionSheet(latlng) {
 
 function closeMapActionSheet() { el.mapActionSheet.classList.add("hidden"); state.actionSheetCoords = null; }
 
-function startPickOnMapForCrm() {
+function startPickOnMap(target = "crm") {
   if (state.is3D) toggle3D(false);
   closePanels(); closeMapActionSheet(); stopZoneDrawing();
   if (state.measureActive) toggleMeasure(false);
-  state.pickingForCrm = true;
+  state.pickingForCrm = target === "crm";
+  state.pickTarget = target;
   el.map.classList.add("picking-cursor");
+  el.pickBannerText.textContent =
+    target === "navA" ? "🎯 Chạm lên bản đồ để chọn Điểm đi (A)"
+      : target === "navB" ? "🎯 Chạm lên bản đồ để chọn Điểm đến (B)"
+      : "🎯 Chạm vào đúng vị trí khách hàng trên bản đồ";
   el.pickBanner.classList.remove("hidden");
-  showToast("Chạm vào vị trí khách hàng trên bản đồ");
+  showToast(el.pickBannerText.textContent);
 }
 
-function stopPickOnMapForCrm() { state.pickingForCrm = false; el.map.classList.remove("picking-cursor"); el.pickBanner.classList.add("hidden"); }
+function startPickOnMapForCrm() { startPickOnMap("crm"); }
+
+function stopPickOnMapForCrm() {
+  state.pickingForCrm = false;
+  state.pickTarget = null;
+  el.map.classList.remove("picking-cursor");
+  el.pickBanner.classList.add("hidden");
+}
 
 async function fillAddressFromCurrentFormCoords() {
   if (!state.crmFormLatLng) setCrmFormCoords(getCurrentCenter());
@@ -1614,13 +1681,23 @@ async function handleMapClick(ev) {
     redrawZoneDraft();
     return;
   }
-  if (state.pickingForCrm) {
+  if (state.pickTarget) {
+    const mode = state.pickTarget;
     stopPickOnMapForCrm();
-    setCrmFormCoords(ev.latlng);
-    el.crmPanel.classList.remove("hidden"); el.btnCrm.classList.add("active"); switchCrmTab("form");
-    showToast("Đã chấm tọa độ · Đang tự điền địa chỉ…");
-    const addr = await reverseGeocodeCaMau(ev.latlng.lat, ev.latlng.lng);
-    if (addr && !el.crmAddress.value.trim()) el.crmAddress.value = addr;
+    if (mode === "crm") {
+      setCrmFormCoords(ev.latlng);
+      el.crmPanel.classList.remove("hidden"); el.btnCrm.classList.add("active"); switchCrmTab("form");
+      showToast("Đã chấm tọa độ · Đang tự điền địa chỉ…");
+      const addr = await reverseGeocodeCaMau(ev.latlng.lat, ev.latlng.lng);
+      if (addr && !el.crmAddress.value.trim()) el.crmAddress.value = addr;
+    } else if (mode === "navA" || mode === "navB") {
+      const addr = (await reverseGeocodeCaMau(ev.latlng.lat, ev.latlng.lng)) || `${ev.latlng.lat.toFixed(4)}, ${ev.latlng.lng.toFixed(4)}`;
+      const pt = { lat: ev.latlng.lat, lng: ev.latlng.lng, name: addr };
+      if (mode === "navA") { state.navOrigin = pt; el.navFromInput.value = addr; }
+      else { state.navDestination = pt; el.navToInput.value = addr; }
+      openNavPanel();
+      if (state.navOrigin && state.navDestination) calculateNavigationRoutes();
+    }
     return;
   }
   if (!el.mapActionSheet.classList.contains("hidden")) { closeMapActionSheet(); return; }
@@ -2232,9 +2309,404 @@ function renderSearchSuggestions(filterText) {
 }
 
 function closePanels() {
-  el.searchPanel.classList.add("hidden"); el.layersPanel.classList.add("hidden"); el.weatherPanel.classList.add("hidden"); el.crmPanel.classList.add("hidden"); el.civicPanel.classList.add("hidden");
-  el.btnSearch.classList.remove("active"); el.btnLayers.classList.remove("active"); el.btnWeather.classList.remove("active"); el.btnCrm.classList.remove("active");
+  el.searchPanel.classList.add("hidden"); el.layersPanel.classList.add("hidden"); el.weatherPanel.classList.add("hidden"); el.crmPanel.classList.add("hidden"); el.civicPanel.classList.add("hidden"); el.navPanel.classList.add("hidden");
+  el.btnSearch.classList.remove("active"); el.btnLayers.classList.remove("active"); el.btnWeather.classList.remove("active"); el.btnCrm.classList.remove("active"); el.btnNav.classList.remove("active");
   el.btnCivic.classList.toggle("active", state.activeCivicGroups.length > 0);
+}
+
+/* ---------- HỆ THỐNG CHỈ ĐƯỜNG & DẪN ĐƯỜNG TRỰC TIẾP (GIỐNG GOOGLE MAPS) ---------- */
+function openNavPanel() {
+  closePanels();
+  el.navPanel.classList.remove("hidden");
+  el.btnNav.classList.add("active");
+  if (!state.navOrigin) {
+    const c = getCurrentCenter();
+    state.navOrigin = { lat: c.lat, lng: c.lng, name: "Vị trí đang xem (Tâm bản đồ)" };
+    el.navFromInput.value = state.navOrigin.name;
+  }
+}
+
+async function navigateDirectlyTo(place) {
+  if (!place) return;
+  el.detailCard.classList.add("hidden");
+  state.navDestination = { lat: place.lat, lng: place.lng, name: place.name };
+  el.navToInput.value = place.name;
+
+  // Thử lấy GPS nhanh 2.5 giây làm điểm đi A; nếu không có thì dùng tâm bản đồ hoặc Trung tâm TP. Cà Mau
+  if (!state.navOrigin || state.navOrigin.name.includes("Tâm bản đồ")) {
+    const gpsOrigin = await tryFastGpsOrigin();
+    if (gpsOrigin) {
+      state.navOrigin = gpsOrigin;
+    } else {
+      const c = getCurrentCenter();
+      const tooClose = haversineMeters(c.lat, c.lng, place.lat, place.lng) < 80;
+      state.navOrigin = tooClose
+        ? { lat: CAMAU_OVERVIEW.center[0], lng: CAMAU_OVERVIEW.center[1], name: "Trung tâm TP. Cà Mau" }
+        : { lat: c.lat, lng: c.lng, name: "Vị trí đang xem (Tâm bản đồ)" };
+    }
+    el.navFromInput.value = state.navOrigin.name;
+  }
+
+  openNavPanel();
+  await calculateNavigationRoutes();
+}
+
+function tryFastGpsOrigin() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) { resolve(null); return; }
+    let settled = false;
+    const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, 2400);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, name: "Vị trí GPS của tôi" });
+      },
+      () => { if (!settled) { settled = true; clearTimeout(timer); resolve(null); } },
+      { enableHighAccuracy: false, timeout: 2200, maximumAge: 60000 }
+    );
+  });
+}
+
+function renderNavSuggestions(field, queryText) {
+  state.navSuggestField = field;
+  const q = queryText.trim().toLowerCase();
+  const pool = [
+    ...getAllCivicPlaces().map(civicToPlace),
+    ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []),
+    ...getAllPlaces()
+  ];
+  const matches = pool.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.shortName || "").toLowerCase().includes(q)).slice(0, 6);
+
+  el.navSuggestBox.innerHTML = "";
+  if (!matches.length) {
+    el.navSuggestBox.classList.add("hidden");
+    return;
+  }
+  matches.forEach((p) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "search-item";
+    b.innerHTML = `<strong>${p.icon || "📍"} ${p.name}</strong><span>${p.tag || ""}</span>`;
+    b.addEventListener("click", () => {
+      const pt = { lat: p.lat, lng: p.lng, name: p.name };
+      if (field === "A") { state.navOrigin = pt; el.navFromInput.value = p.name; }
+      else { state.navDestination = pt; el.navToInput.value = p.name; }
+      el.navSuggestBox.classList.add("hidden");
+      if (state.navOrigin && state.navDestination) calculateNavigationRoutes();
+    });
+    el.navSuggestBox.appendChild(b);
+  });
+  el.navSuggestBox.classList.remove("hidden");
+}
+
+async function resolveNavTextIfNeeded(field) {
+  const input = field === "A" ? el.navFromInput : el.navToInput;
+  const current = field === "A" ? state.navOrigin : state.navDestination;
+  const txt = input.value.trim();
+  if (!txt) return null;
+  if (current && current.name === txt) return current;
+
+  const parsedCoord = parseGoogleMapsInput(txt);
+  if (parsedCoord.ok) {
+    const pt = { lat: parsedCoord.lat, lng: parsedCoord.lng, name: txt };
+    if (field === "A") state.navOrigin = pt; else state.navDestination = pt;
+    return pt;
+  }
+
+  const lower = txt.toLowerCase();
+  const pool = [...getAllCivicPlaces().map(civicToPlace), ...(state.crmUnlocked ? state.customers.map(customerToPlace) : []), ...getAllPlaces()];
+  const hit = pool.find((p) => p.name.toLowerCase().includes(lower));
+  if (hit) {
+    const pt = { lat: hit.lat, lng: hit.lng, name: hit.name };
+    if (field === "A") state.navOrigin = pt; else state.navDestination = pt;
+    input.value = hit.name;
+    return pt;
+  }
+
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=vn&viewbox=104.65,9.45,105.45,8.55&q=${encodeURIComponent(txt + " Cà Mau")}`, { headers: { "Accept-Language": "vi" } });
+    if (res.ok) {
+      const arr = await res.json();
+      if (arr[0]) {
+        const pt = { lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon), name: arr[0].display_name.split(",")[0] };
+        if (field === "A") state.navOrigin = pt; else state.navDestination = pt;
+        input.value = pt.name;
+        return pt;
+      }
+    }
+  } catch {}
+  return current;
+}
+
+async function calculateNavigationRoutes(silent = false) {
+  el.navSuggestBox.classList.add("hidden");
+  const from = await resolveNavTextIfNeeded("A");
+  const to = await resolveNavTextIfNeeded("B");
+  if (!from || !to) {
+    if (!silent) showToast("Vui lòng chọn cả Điểm đi (A) và Điểm đến (B)");
+    return;
+  }
+
+  el.btnNavCalc.textContent = "⏳…";
+  try {
+    const routes = await fetchTurnByTurnRoutes(from, to, state.navMode);
+    state.navRoutes = routes;
+    state.navSelectedIdx = 0;
+    renderNavRoutesUI();
+    drawActiveNavRouteOnMap(true);
+    el.btnNavOpenExternal.href = `https://www.google.com/maps/dir/?api=1&origin=${from.lat.toFixed(6)},${from.lng.toFixed(6)}&destination=${to.lat.toFixed(6)},${to.lng.toFixed(6)}`;
+    el.navRoutesBox.classList.remove("hidden");
+    if (!silent) showToast(`Tìm thấy ${routes.length} tuyến · ${formatNavDist(routes[0].distanceMeters)} (${formatNavDuration(routes[0].durationSec)})`);
+  } catch {
+    if (!silent) showToast("Không tìm được tuyến đường bộ lúc này");
+  }
+  el.btnNavCalc.textContent = "Tìm đường";
+}
+
+function renderNavRoutesUI() {
+  el.navRoutesList.innerHTML = "";
+  state.navRoutes.forEach((rt, idx) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = `nav-route-card ${idx === state.navSelectedIdx ? "active" : ""}`;
+    card.innerHTML = `
+      <strong>${formatNavDuration(rt.durationSec)}</strong>
+      <span>${formatNavDist(rt.distanceMeters)} · Đến ${computeEtaString(rt.durationSec)}</span>
+      <small>${idx === 0 ? "Nhanh nhất · " : "Thay thế · "}${rt.summary}</small>
+    `;
+    card.addEventListener("click", () => {
+      state.navSelectedIdx = idx;
+      renderNavRoutesUI();
+      drawActiveNavRouteOnMap(false);
+    });
+    el.navRoutesList.appendChild(card);
+  });
+
+  const active = state.navRoutes[state.navSelectedIdx];
+  el.navStepsList.innerHTML = "";
+  if (!active) return;
+  active.steps.forEach((st, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `nav-step-item ${i === state.navCurrentStepIdx && state.navLiveActive ? "active" : ""}`;
+    btn.innerHTML = `<span class="nav-step-ico">${st.icon}</span><div class="nav-step-body"><strong>${st.text}</strong><span>${st.distance > 0 ? formatNavDist(st.distance) : "Điểm cuối"}</span></div>`;
+    btn.addEventListener("click", () => {
+      if (st.latlng) {
+        if (state.is3D && !state.cssTiltFallback) globe3D.flyTo(st.latlng[0], st.latlng[1], 18);
+        else map.flyTo(st.latlng, 18, { duration: 0.9 });
+      }
+    });
+    el.navStepsList.appendChild(btn);
+  });
+}
+
+function drawActiveNavRouteOnMap(fit = false) {
+  navLayer.clearLayers();
+  if (!state.navRoutes.length) return;
+
+  // Vẽ các tuyến thay thế màu xám trước
+  state.navRoutes.forEach((rt, idx) => {
+    if (idx === state.navSelectedIdx) return;
+    const altLine = L.polyline(rt.coordsLatLng, { color: "#94a3b8", weight: 5, opacity: 0.65, dashArray: "6 6" }).addTo(navLayer);
+    altLine.on("click", () => {
+      state.navSelectedIdx = idx;
+      renderNavRoutesUI();
+      drawActiveNavRouteOnMap(false);
+    });
+  });
+
+  // Vẽ tuyến chính chuẩn Google Maps xanh dương nổi bật
+  const active = state.navRoutes[state.navSelectedIdx];
+  L.polyline(active.coordsLatLng, { color: "#1d4ed8", weight: 9, opacity: 0.45 }).addTo(navLayer);
+  L.polyline(active.coordsLatLng, { color: "#3b82f6", weight: 5.5, opacity: 0.98 }).addTo(navLayer);
+
+  if (state.navOrigin) {
+    L.marker([state.navOrigin.lat, state.navOrigin.lng], {
+      icon: L.divIcon({ className: "", html: '<div class="nav-pin-badge" style="background:#2563eb">A</div>', iconSize: [26, 26], iconAnchor: [13, 13] })
+    }).addTo(navLayer);
+  }
+  if (state.navDestination) {
+    L.marker([state.navDestination.lat, state.navDestination.lng], {
+      icon: L.divIcon({ className: "", html: '<div class="nav-pin-badge" style="background:#dc2626">B</div>', iconSize: [26, 26], iconAnchor: [13, 13] })
+    }).addTo(navLayer);
+  }
+
+  if (state.is3D && !state.cssTiltFallback) {
+    globe3D.setRouteLine(active.coordsLatLng);
+  }
+
+  if (fit && !state.is3D) {
+    map.fitBounds(L.latLngBounds(active.coordsLatLng).pad(0.2), { maxZoom: 17 });
+  }
+}
+
+function clearNavigation() {
+  stopLiveNavigation(false);
+  navLayer.clearLayers();
+  globe3D.clearRouteLine();
+  state.navRoutes = [];
+  state.navDestination = null;
+  el.navToInput.value = "";
+  el.navRoutesBox.classList.add("hidden");
+}
+
+function updateLiveNavHud(stepIdx, distToNextM, remDistM, remSec) {
+  const active = state.navRoutes[state.navSelectedIdx];
+  if (!active || !active.steps.length) return;
+  const st = active.steps[Math.min(stepIdx, active.steps.length - 1)];
+  const nextSt = active.steps[stepIdx + 1];
+
+  el.navLiveIcon.textContent = st.icon;
+  el.navLiveDist.textContent = distToNextM > 0 ? formatNavDist(distToNextM) : "Ngay tại đây";
+  el.navLiveInstruction.textContent = st.text;
+  el.navLiveNext.textContent = nextSt ? `Tiếp theo: ${nextSt.icon} ${nextSt.text}` : "Sắp đến điểm đến của bạn";
+  el.navLiveRemTime.textContent = formatNavDuration(remSec);
+  el.navLiveRemMeta.textContent = `${formatNavDist(remDistM)} · Đến ${computeEtaString(remSec)}`;
+}
+
+function enterLiveNavUi(firstRoute) {
+  closePanels();
+  el.detailCard.classList.add("hidden");
+  state.navLiveActive = true;
+  state.navCurrentStepIdx = 0;
+  el.app.classList.add("nav-driving");
+  el.navLiveBanner.classList.remove("hidden");
+  el.navLiveFooter.classList.remove("hidden");
+  const st0 = firstRoute.steps[0];
+  updateLiveNavHud(0, st0 ? st0.distance : firstRoute.distanceMeters, firstRoute.distanceMeters, firstRoute.durationSec);
+  if (st0) speakVi(`${st0.text}. Quãng đường ${formatNavDist(firstRoute.distanceMeters)}`, state.navVoiceOn);
+}
+
+function placeOrMoveNavCar(lat, lng) {
+  if (navCarMarker) navCarMarker.setLatLng([lat, lng]);
+  else {
+    navCarMarker = L.marker([lat, lng], {
+      zIndexOffset: 900,
+      icon: L.divIcon({ className: "", html: '<div class="nav-car-marker">▲</div>', iconSize: [28, 28], iconAnchor: [14, 14] })
+    }).addTo(navLayer);
+  }
+  if (state.is3D && !state.cssTiltFallback) globe3D.flyTo(lat, lng, 17.5, 60);
+  else map.panTo([lat, lng], { animate: true, duration: 0.45 });
+}
+
+function startLiveGpsNavigation() {
+  const active = state.navRoutes[state.navSelectedIdx];
+  if (!active) { showToast("Chưa có tuyến đường"); return; }
+  stopLiveNavigation(false);
+  enterLiveNavUi(active);
+
+  if (!navigator.geolocation) {
+    showToast("Thiết bị không có GPS — chuyển sang Chạy thử mô phỏng");
+    startDemoDriveNavigation();
+    return;
+  }
+
+  let lastRerouteAt = 0;
+  state.navWatchId = navigator.geolocation.watchPosition(
+    async (pos) => {
+      if (!state.navLiveActive) return;
+      const lat = pos.coords.latitude, lng = pos.coords.longitude;
+      placeOrMoveNavCar(lat, lng);
+
+      const rt = state.navRoutes[state.navSelectedIdx];
+      if (!rt) return;
+
+      // Kiểm tra đi lệch tuyến > 90m -> tự tính lại lộ trình
+      const offDist = minDistanceToRouteMeters(lat, lng, rt.coordsLatLng);
+      if (offDist > 90 && Date.now() - lastRerouteAt > 12000) {
+        lastRerouteAt = Date.now();
+        state.navOrigin = { lat, lng, name: "Vị trí GPS của tôi" };
+        speakVi("Đang tính lại lộ trình", state.navVoiceOn);
+        await calculateNavigationRoutes(true);
+        return;
+      }
+
+      // Tìm bước ngã rẽ tiếp theo gần nhất
+      const curSt = rt.steps[state.navCurrentStepIdx];
+      const nextSt = rt.steps[state.navCurrentStepIdx + 1];
+      const distToNext = nextSt?.latlng ? haversineMeters(lat, lng, nextSt.latlng[0], nextSt.latlng[1]) : 0;
+      if (nextSt && distToNext < 35) {
+        state.navCurrentStepIdx++;
+        speakVi(nextSt.text, state.navVoiceOn);
+      }
+
+      const remDist = state.navDestination ? haversineMeters(lat, lng, state.navDestination.lat, state.navDestination.lng) : 0;
+      const ratio = rt.distanceMeters > 0 ? Math.min(1, remDist / rt.distanceMeters) : 0;
+      updateLiveNavHud(state.navCurrentStepIdx, distToNext || (curSt ? curSt.distance : 0), remDist, rt.durationSec * ratio);
+
+      if (remDist < 30) {
+        speakVi("Bạn đã đến điểm đến", state.navVoiceOn);
+        showToast("🏁 Bạn đã đến điểm đến!", 3500);
+        stopLiveNavigation(false);
+      }
+    },
+    () => { showToast("Đang chờ tín hiệu GPS… (bạn có thể dùng nút Chạy thử)"); },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+  );
+}
+
+function startDemoDriveNavigation() {
+  const active = state.navRoutes[state.navSelectedIdx];
+  if (!active || !active.coordsLatLng.length) { showToast("Chưa có tuyến đường"); return; }
+  stopLiveNavigation(false);
+  enterLiveNavUi(active);
+
+  const pts = active.coordsLatLng;
+  const totalPts = pts.length;
+  const stepStride = Math.max(1, Math.floor(totalPts / 65));
+  let ptr = 0;
+
+  if (!state.is3D) map.setView(pts[0], 17);
+  placeOrMoveNavCar(pts[0][0], pts[0][1]);
+
+  state.navDemoTimer = setInterval(() => {
+    if (!state.navLiveActive) return;
+    ptr += stepStride;
+    if (ptr >= totalPts - 1) {
+      const last = pts[totalPts - 1];
+      placeOrMoveNavCar(last[0], last[1]);
+      updateLiveNavHud(active.steps.length - 1, 0, 0, 0);
+      speakVi("Đã đến điểm đến", state.navVoiceOn);
+      showToast("🏁 Hoàn tất mô phỏng dẫn đường!", 3200);
+      clearInterval(state.navDemoTimer);
+      state.navDemoTimer = null;
+      return;
+    }
+
+    const [lat, lng] = pts[ptr];
+    placeOrMoveNavCar(lat, lng);
+
+    const progress = ptr / (totalPts - 1);
+    const remDist = active.distanceMeters * (1 - progress);
+    const remSec = active.durationSec * (1 - progress);
+
+    const nextSt = active.steps[state.navCurrentStepIdx + 1];
+    let distToTurn = nextSt?.latlng ? haversineMeters(lat, lng, nextSt.latlng[0], nextSt.latlng[1]) : remDist;
+    if (nextSt && distToTurn < 55) {
+      state.navCurrentStepIdx++;
+      speakVi(nextSt.text, state.navVoiceOn);
+      const afterSt = active.steps[state.navCurrentStepIdx + 1];
+      distToTurn = afterSt?.latlng ? haversineMeters(lat, lng, afterSt.latlng[0], afterSt.latlng[1]) : remDist;
+    }
+    updateLiveNavHud(state.navCurrentStepIdx, distToTurn, remDist, remSec);
+  }, 420);
+}
+
+function stopLiveNavigation(notify = true) {
+  state.navLiveActive = false;
+  if (state.navWatchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(state.navWatchId);
+    state.navWatchId = null;
+  }
+  clearInterval(state.navDemoTimer);
+  state.navDemoTimer = null;
+  if (navCarMarker) { navLayer.removeLayer(navCarMarker); navCarMarker = null; }
+  el.app.classList.remove("nav-driving");
+  el.navLiveBanner.classList.add("hidden");
+  el.navLiveFooter.classList.add("hidden");
+  try { window.speechSynthesis?.cancel(); } catch {}
+  if (notify) showToast("Đã kết thúc dẫn đường");
 }
 
 function toggleCleanView(next) { state.cleanView = typeof next === "boolean" ? next : !state.cleanView; el.app.classList.toggle("clean-view", state.cleanView); el.btnRestoreHud.classList.toggle("hidden", !state.cleanView); }
@@ -2243,6 +2715,12 @@ function toggleCleanView(next) { state.cleanView = typeof next === "boolean" ? n
 function bindEvents() {
   el.btnCancelPick.addEventListener("click", stopPickOnMapForCrm);
   el.btnCloseActionSheet.addEventListener("click", closeMapActionSheet);
+  el.btnActNavTo.addEventListener("click", () => {
+    if (!state.actionSheetCoords) return;
+    const place = { lat: state.actionSheetCoords.lat, lng: state.actionSheetCoords.lng, name: state.actionSheetAddr || `${state.actionSheetCoords.lat.toFixed(4)}, ${state.actionSheetCoords.lng.toFixed(4)}` };
+    closeMapActionSheet();
+    navigateDirectlyTo(place);
+  });
   el.btnActAddCustomer.addEventListener("click", () => {
     if (!state.actionSheetCoords) return;
     const coords = { ...state.actionSheetCoords }, addr = state.actionSheetAddr;
@@ -2284,6 +2762,59 @@ function bindEvents() {
   /* Weather */
   el.btnWeather.addEventListener("click", () => { const open = el.weatherPanel.classList.contains("hidden"); closePanels(); if (open) { el.weatherPanel.classList.remove("hidden"); el.btnWeather.classList.add("active"); } });
   el.btnCloseWeather.addEventListener("click", closePanels);
+
+  /* Navigation Events */
+  el.btnNav.addEventListener("click", () => {
+    const open = el.navPanel.classList.contains("hidden");
+    if (open) openNavPanel();
+    else closePanels();
+  });
+  el.btnCloseNav.addEventListener("click", closePanels);
+  el.navFromInput.addEventListener("input", () => renderNavSuggestions("A", el.navFromInput.value));
+  el.navToInput.addEventListener("input", () => renderNavSuggestions("B", el.navToInput.value));
+  el.navFromInput.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); calculateNavigationRoutes(); } });
+  el.navToInput.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); calculateNavigationRoutes(); } });
+  el.btnNavUseGps.addEventListener("click", async () => {
+    showToast("Đang lấy vị trí GPS làm điểm đi…");
+    const gps = await tryFastGpsOrigin();
+    if (gps) {
+      state.navOrigin = gps;
+      el.navFromInput.value = gps.name;
+      showToast("Đã đặt điểm đi: Vị trí GPS của tôi");
+      if (state.navDestination) calculateNavigationRoutes();
+    } else showToast("Không lấy được GPS — đang dùng tâm bản đồ");
+  });
+  el.btnNavPickA.addEventListener("click", () => startPickOnMap("navA"));
+  el.btnNavPickB.addEventListener("click", () => startPickOnMap("navB"));
+  el.btnNavSwap.addEventListener("click", () => {
+    const tmp = state.navOrigin;
+    state.navOrigin = state.navDestination;
+    state.navDestination = tmp;
+    el.navFromInput.value = state.navOrigin?.name || "";
+    el.navToInput.value = state.navDestination?.name || "";
+    if (state.navOrigin && state.navDestination) calculateNavigationRoutes();
+  });
+  document.querySelectorAll("[data-nav-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.navMode = btn.dataset.navMode;
+      document.querySelectorAll("[data-nav-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      if (state.navOrigin && state.navDestination) calculateNavigationRoutes();
+    });
+  });
+  el.btnNavCalc.addEventListener("click", () => calculateNavigationRoutes());
+  el.btnNavStartGps.addEventListener("click", startLiveGpsNavigation);
+  el.btnNavDemoDrive.addEventListener("click", startDemoDriveNavigation);
+  el.btnNavClear.addEventListener("click", clearNavigation);
+  el.btnNavStop.addEventListener("click", () => stopLiveNavigation(true));
+  el.btnNavVoice.addEventListener("click", () => {
+    state.navVoiceOn = !state.navVoiceOn;
+    el.btnNavVoice.textContent = state.navVoiceOn ? "🔊" : "🔇";
+    showToast(state.navVoiceOn ? "Đã bật giọng nói chỉ đường" : "Đã tắt giọng nói");
+  });
+  el.btnNavRecenter.addEventListener("click", () => {
+    if (navCarMarker) map.flyTo(navCarMarker.getLatLng(), 17, { duration: 0.6 });
+  });
+  el.btnDetailNavigate.addEventListener("click", () => navigateDirectlyTo(currentDetailPlace));
 
   /* Civic Layers (Công an, UBND, Tòa án, Y tế, Trường học, Tiện ích công) */
   el.btnCivic.addEventListener("click", () => {

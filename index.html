@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#070d17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Cà Mau Satellite Pro v6 — Hệ thống GIS 3D & CRM Thị trường TP. Cà Mau: 3D Lai + Ánh sáng Ngày/Đêm, Đồng bộ 2 chiều Google Sheets, Ảnh Check-in Watermark GPS, Địa bàn bán hàng, Vùng phủ 5/10/15p, PIN bảo mật, Báo cáo PDF & Đệm Offline." />
-  <meta property="og:title" content="Cà Mau Satellite Pro v6 — GIS 3D & Quản Lý Thị Trường" />
-  <meta property="og:description" content="Toàn cảnh vệ tinh 2D/3D Lai TP. Cà Mau kết hợp CRM Thị trường: Ảnh Check-in GPS, Địa bàn bán hàng, Vùng phủ 5/10/15 phút, đồng bộ 2 chiều Sheets, Báo cáo PDF & Offline." />
+  <meta name="description" content="Cà Mau Satellite Pro v7 — Ứng dụng Bản đồ Vệ tinh 2D/3D & Chỉ đường Dẫn đường trực tiếp tiếng Việt tại TP. Cà Mau: Turn-by-Turn GPS, giọng nói, lớp Công an/UBND, CRM khách hàng & Radar mưa live." />
+  <meta property="og:title" content="Cà Mau Satellite Pro v7 — Bản Đồ Vệ Tinh & Chỉ Đường TP. Cà Mau" />
+  <meta property="og:description" content="Ứng dụng bản đồ vệ tinh 2D/3D tích hợp Chỉ đường & Dẫn đường trực tiếp tiếng Việt (Xe máy/Ô tô/Đi bộ), lớp Công an/UBND, CRM khách hàng, Radar mưa live & PWA." />
   <meta property="og:type" content="website" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <title>Cà Mau Satellite Pro v6 — GIS 3D & Quản Lý Thị Trường</title>
+  <title>Cà Mau Satellite Pro v7 — Bản Đồ Vệ Tinh & Chỉ Đường TP. Cà Mau</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="css/style.css" />
@@ -38,10 +38,34 @@
 
     <div id="crosshair" class="crosshair" aria-hidden="true"><span></span></div>
 
-    <!-- Banner chọn điểm khách hàng trên bản đồ -->
+    <!-- Banner chọn điểm trên bản đồ (cho CRM hoặc Chỉ đường A/B) -->
     <section id="pickBanner" class="pick-banner hidden" aria-live="polite">
-      <span>🎯 Chạm vào đúng vị trí khách hàng trên bản đồ</span>
+      <span id="pickBannerText">🎯 Chạm vào vị trí cần chọn trên bản đồ</span>
       <button id="btnCancelPick" type="button" class="mini-btn danger">Hủy</button>
+    </section>
+
+    <!-- Chế độ Dẫn đường Trực tiếp (Google Maps Navigation HUD) -->
+    <section id="navLiveBanner" class="nav-live-banner hidden" aria-live="assertive">
+      <div class="nav-live-main">
+        <span id="navLiveIcon" class="nav-live-icon">↱</span>
+        <div class="nav-live-text">
+          <strong id="navLiveDist">250 m</strong>
+          <p id="navLiveInstruction">Rẽ phải vào đường Trần Hưng Đạo</p>
+        </div>
+        <button id="btnNavVoice" type="button" class="ghost-icon nav-voice-btn" title="Bật/tắt giọng nói chỉ đường">🔊</button>
+      </div>
+      <div id="navLiveNext" class="nav-live-next">Tiếp theo: Đi thẳng</div>
+    </section>
+
+    <section id="navLiveFooter" class="nav-live-footer hidden" aria-live="polite">
+      <div class="nav-eta-block">
+        <strong id="navLiveRemTime">8 phút</strong>
+        <span id="navLiveRemMeta">3.5 km · Đến 17:38</span>
+      </div>
+      <div class="inline-links">
+        <button id="btnNavRecenter" type="button" class="mini-btn">🎯 Tâm xe</button>
+        <button id="btnNavStop" type="button" class="mini-btn nav-stop-btn">Kết thúc</button>
+      </div>
     </section>
 
     <!-- Banner vẽ Địa bàn bán hàng (Territory Zone) -->
@@ -66,9 +90,10 @@
       </div>
       <span id="actionSheetCoords" class="mono-inline">9.1775, 105.1545</span>
       <div class="strip-actions">
-        <button id="btnActAddCustomer" type="button" class="mini-btn accent">👥 Thêm khách tại đây</button>
-        <button id="btnActPin" type="button" class="mini-btn">📌 Ghim tọa độ</button>
-        <button id="btnActFly3D" type="button" class="mini-btn">🛸 Bay 3D tại đây</button>
+        <button id="btnActNavTo" type="button" class="mini-btn ok-btn">🧭 Chỉ đường tới đây</button>
+        <button id="btnActAddCustomer" type="button" class="mini-btn accent">👥 Thêm khách</button>
+        <button id="btnActPin" type="button" class="mini-btn">📌 Ghim</button>
+        <button id="btnActFly3D" type="button" class="mini-btn">🛸 Bay 3D</button>
       </div>
     </section>
 
@@ -91,7 +116,7 @@
         <button id="btnWeather" class="brand-pill" type="button" title="Xem dự báo thời tiết 24h & UV Cà Mau">
           <span class="live-dot" aria-hidden="true"></span>
           <div class="brand-text">
-            <h1>TP. Cà Mau <span class="ver-tag">PRO v6</span></h1>
+            <h1>TP. Cà Mau <span class="ver-tag">PRO v7</span></h1>
             <p id="weatherLine">Vệ tinh HD · Đang tải thời tiết…</p>
           </div>
           <span class="chev-mini" aria-hidden="true">▾</span>
@@ -116,6 +141,7 @@
       </div>
 
       <div class="quick-tools-row" id="quickToolsRow">
+        <button id="btnNav" class="tool-chip nav-chip" type="button">🧭 Chỉ đường</button>
         <button id="btnCivic" class="tool-chip civic-chip" type="button">🏛 Cơ quan<span id="civicCountBadge"></span></button>
         <button id="btnCrm" class="tool-chip crm-chip" type="button">
           <span id="crmLockIcon">👥</span> Khách (<span id="crmCountBadge">0</span>)
@@ -130,6 +156,49 @@
         <button id="btnInstallPwa" class="tool-chip pwa-chip hidden" type="button">📲 Cài App</button>
       </div>
     </header>
+
+    <!-- Bảng Chỉ Đường & Dẫn Đường chuẩn Google Maps -->
+    <section id="navPanel" class="floating-panel nav-panel hidden" aria-label="Chỉ đường và dẫn đường trực tiếp">
+      <div class="panel-header">
+        <h2>🧭 Chỉ Đường & Dẫn Đường</h2>
+        <button type="button" id="btnCloseNav" class="ghost-icon sm" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="nav-inputs-wrap">
+        <div class="nav-input-row">
+          <span class="nav-dot-a">A</span>
+          <input id="navFromInput" class="crm-input" type="search" placeholder="Điểm đi (mặc định: Vị trí GPS / Tâm)…" autocomplete="off" />
+          <button id="btnNavUseGps" type="button" class="ghost-icon sm" title="Lấy vị trí GPS làm điểm đi">📍</button>
+          <button id="btnNavPickA" type="button" class="ghost-icon sm" title="Chấm điểm đi trên bản đồ">🎯</button>
+        </div>
+        <div class="nav-input-row">
+          <span class="nav-dot-b">B</span>
+          <input id="navToInput" class="crm-input" type="search" placeholder="Chọn điểm đến (Chợ, Sân bay, Công an, Khách…)…" autocomplete="off" />
+          <button id="btnNavSwap" type="button" class="ghost-icon sm" title="Đảo chiều A ↔ B">⇅</button>
+          <button id="btnNavPickB" type="button" class="ghost-icon sm" title="Chấm điểm đến trên bản đồ">🎯</button>
+        </div>
+      </div>
+
+      <div id="navSuggestBox" class="search-results hidden"></div>
+
+      <div class="nav-mode-row" role="tablist" aria-label="Phương tiện di chuyển">
+        <button type="button" class="seg-btn active" data-nav-mode="moto">🛵 Xe máy</button>
+        <button type="button" class="seg-btn" data-nav-mode="car">🚗 Ô tô</button>
+        <button type="button" class="seg-btn" data-nav-mode="walk">🚶 Đi bộ</button>
+        <button id="btnNavCalc" type="button" class="mini-btn accent">Tìm đường</button>
+      </div>
+
+      <div id="navRoutesBox" class="nav-routes-box hidden">
+        <div id="navRoutesList" class="nav-routes-list"></div>
+        <div class="strip-actions top-mini">
+          <button id="btnNavStartGps" type="button" class="mini-btn ok-btn">▶ Bắt đầu đi</button>
+          <button id="btnNavDemoDrive" type="button" class="mini-btn accent">🚘 Chạy thử</button>
+          <a id="btnNavOpenExternal" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer">↗ Google Maps</a>
+          <button id="btnNavClear" type="button" class="mini-btn danger">Xóa</button>
+        </div>
+        <div id="navStepsList" class="nav-steps-list"></div>
+      </div>
+    </section>
 
     <!-- Bảng Tùy chọn Lớp Cơ quan (Công an, UBND, Tòa án, Y tế, Trường học, Điện lực/Thuế/Bưu điện) -->
     <section id="civicPanel" class="floating-panel civic-panel hidden" aria-label="Lớp hiển thị cơ quan hành chính và công cộng">
@@ -527,9 +596,10 @@
         </button>
         <div class="detail-btns">
           <a id="btnDetailQuickPhone" class="mini-btn ok-btn hidden" href="#">📞 Gọi</a>
+          <button id="btnDetailNavigate" type="button" class="mini-btn ok-btn">🧭 Chỉ đường</button>
           <button id="btnDetailFly3D" type="button" class="mini-btn accent" title="Bay 3D & Xoay 360°">🛸 Bay 3D</button>
           <a id="btnDetailStreetView" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer">👁 Street View</a>
-          <a id="btnDetailDirections" class="mini-btn dir-link" href="#" target="_blank" rel="noopener noreferrer">↗ Chỉ đường</a>
+          <a id="btnDetailDirections" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="Mở Google Maps ngoài">GMap</a>
           <button id="btnDetailShare" type="button" class="mini-btn" title="Chia sẻ link">🔗</button>
           <button id="btnDetailNext" type="button" class="mini-btn">Kế ›</button>
         </div>

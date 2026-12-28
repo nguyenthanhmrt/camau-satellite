@@ -104,7 +104,87 @@ html, body {
 .tool-chip.crm-chip.active { background: #7e22ce; border-color: #d8b4fe; }
 .tool-chip.civic-chip { border-color: rgba(248, 113, 113, 0.55); color: #fee2e2; }
 .tool-chip.civic-chip.active { background: #b91c1c; border-color: #fca5a5; color: #fff; }
+.tool-chip.nav-chip { border-color: rgba(52, 211, 153, 0.65); color: #d1fae5; background: rgba(5, 150, 105, 0.25); }
+.tool-chip.nav-chip.active { background: #059669; border-color: #6ee7b7; color: #fff; }
 .tool-chip.pwa-chip { border-color: rgba(52, 211, 153, 0.6); color: #a7f3d0; }
+
+/* Navigation Panel & Turn-by-Turn Live Driving HUD */
+.nav-panel { max-height: calc(100% - 135px); overflow-y: auto; margin-left: 0; max-width: 420px; }
+.nav-inputs-wrap { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.nav-input-row { display: flex; align-items: center; gap: 5px; }
+.nav-dot-a, .nav-dot-b {
+  width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0; font-size: 11px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; color: #fff;
+}
+.nav-dot-a { background: #2563eb; border: 2px solid #93c5fd; }
+.nav-dot-b { background: #dc2626; border: 2px solid #fca5a5; }
+.nav-mode-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; background: rgba(255, 255, 255, 0.05); padding: 4px; border-radius: 11px; }
+.nav-mode-row .seg-btn { flex: 1; }
+.nav-routes-box { margin-top: 9px; border-top: 1px solid rgba(148, 197, 255, 0.16); padding-top: 8px; }
+.nav-routes-list { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.nav-routes-list::-webkit-scrollbar { display: none; }
+.nav-route-card {
+  flex: 1 0 135px; text-align: left; padding: 8px 9px; border-radius: 11px;
+  border: 1px solid rgba(148, 197, 255, 0.22); background: rgba(255, 255, 255, 0.04); color: var(--text-main); cursor: pointer;
+}
+.nav-route-card.active { border-color: #38bdf8; background: rgba(37, 99, 235, 0.24); }
+.nav-route-card strong { display: block; font-size: 14px; color: #4ade80; }
+.nav-route-card span { display: block; font-size: 10.5px; color: #dbeafe; margin-top: 1px; }
+.nav-route-card small { display: block; font-size: 10px; color: var(--text-sub); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.nav-steps-list { margin-top: 8px; max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.nav-step-item {
+  width: 100%; text-align: left; padding: 7px 8px; border-radius: 9px; border: 1px solid rgba(148, 197, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03); color: var(--text-main); cursor: pointer;
+  display: flex; align-items: center; gap: 8px; font-size: 11.5px;
+}
+.nav-step-item.active { border-color: #34d399; background: rgba(5, 150, 105, 0.22); }
+.nav-step-ico { width: 24px; text-align: center; font-size: 15px; flex-shrink: 0; color: #7dd3fc; }
+.nav-step-body { flex: 1; min-width: 0; }
+.nav-step-body span { display: block; color: var(--text-sub); font-size: 10px; margin-top: 1px; }
+
+/* Live Driving HUD (Google Maps green banner + bottom ETA bar) */
+.nav-live-banner {
+  position: absolute; top: var(--safe-top); left: 10px; right: 10px; max-width: 460px; margin: 0 auto; z-index: 38;
+  border-radius: 16px; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); border: 1px solid #6ee7b7;
+}
+.nav-live-main {
+  background: linear-gradient(135deg, #065f46, #047857); padding: 11px 12px;
+  display: flex; align-items: center; gap: 11px; color: #fff;
+}
+.nav-live-icon { font-size: 32px; line-height: 1; width: 38px; text-align: center; flex-shrink: 0; }
+.nav-live-text { flex: 1; min-width: 0; }
+.nav-live-text strong { display: block; font-size: 19px; line-height: 1.1; }
+.nav-live-text p { margin: 2px 0 0; font-size: 13px; color: #ecfdf5; line-height: 1.25; }
+.nav-voice-btn { background: rgba(0, 0, 0, 0.24); color: #fff; font-size: 16px; }
+.nav-live-next { background: #064e3b; padding: 5px 12px; font-size: 11px; color: #a7f3d0; }
+
+.nav-live-footer {
+  position: absolute; left: 10px; right: 10px; bottom: var(--safe-bottom); max-width: 460px; margin: 0 auto; z-index: 38;
+  background: var(--bg-glass-strong); border: 1px solid var(--border-glass); border-radius: 16px;
+  padding: 10px 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  backdrop-filter: blur(18px); box-shadow: var(--shadow);
+}
+.nav-eta-block strong { display: block; font-size: 18px; color: #4ade80; line-height: 1.1; }
+.nav-eta-block span { display: block; font-size: 11.5px; color: var(--text-sub); margin-top: 2px; }
+.nav-stop-btn { background: #dc2626; border-color: #f87171; color: #fff; padding: 0 14px; }
+
+.nav-car-marker {
+  width: 28px; height: 28px; border-radius: 50%; background: #2563eb; border: 3px solid #fff;
+  color: #fff; font-size: 14px; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 8px rgba(37, 99, 235, 0.34), 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+.nav-pin-badge {
+  width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 800;
+  border: 2.5px solid #fff; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.app-shell.nav-driving .top-hud,
+.app-shell.nav-driving .bottom-dock,
+.app-shell.nav-driving .detail-card { opacity: 0; pointer-events: none; }
+.app-shell.nav-driving .top-hud { transform: translateY(-140%); }
+.app-shell.nav-driving .bottom-dock { transform: translateY(140%); }
 
 /* Civic Layers Panel & Markers */
 .civic-panel { max-height: calc(100% - 140px); overflow-y: auto; margin-left: 0; max-width: 410px; }
