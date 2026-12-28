@@ -227,7 +227,13 @@ const state = {
   svSplit: true,
   svTarget: null,
   gpsWatchId: null,
-  gpsLiveTracking: false
+  gpsLiveTracking: false,
+  flightHudOpen: false,
+  flightRunning: false,
+  flightMode: "glide",
+  flightSpeedMult: 1,
+  flightAltMeters: 350,
+  flightPitch: 28
 };
 
 const el = {
@@ -274,6 +280,23 @@ const el = {
   btnActStreetView: document.getElementById("btnActStreetView"),
   btnStreetView: document.getElementById("btnStreetView"),
   btnQuickGps: document.getElementById("btnQuickGps"),
+  btnFlightSim: document.getElementById("btnFlightSim"),
+  btnOpenFlightFrom3D: document.getElementById("btnOpenFlightFrom3D"),
+  flightReticle: document.getElementById("flightReticle"),
+  flightHud: document.getElementById("flightHud"),
+  flAltVal: document.getElementById("flAltVal"),
+  flPitchVal: document.getElementById("flPitchVal"),
+  flSpeedVal: document.getElementById("flSpeedVal"),
+  flUnitName: document.getElementById("flUnitName"),
+  btnCloseFlight: document.getElementById("btnCloseFlight"),
+  flAltSlider: document.getElementById("flAltSlider"),
+  btnFlAltDown: document.getElementById("btnFlAltDown"),
+  btnFlAltUp: document.getElementById("btnFlAltUp"),
+  btnFlPlayToggle: document.getElementById("btnFlPlayToggle"),
+  btnFlSteerLeft: document.getElementById("btnFlSteerLeft"),
+  btnFlSteerRight: document.getElementById("btnFlSteerRight"),
+  btnFlSpeed: document.getElementById("btnFlSpeed"),
+  btnFlNorth: document.getElementById("btnFlNorth"),
   streetViewPanel: document.getElementById("streetViewPanel"),
   svPlaceTitle: document.getElementById("svPlaceTitle"),
   svPlaceCoord: document.getElementById("svPlaceCoord"),
@@ -680,7 +703,7 @@ let currentDetailPlace = null;
 let deferredInstallPrompt = null;
 
 const globe3D = new Satellite3DController("map3d", {
-  onCameraChange: ({ lat, lng, zoom, pitch, bearing }) => {
+  onCameraChange: ({ lat, lng, zoom, altMeters, pitch, bearing }) => {
     if (!state.is3D) return;
     renderTelemetry(lat, lng, zoom);
     el.pitchSlider.value = pitch;
@@ -688,10 +711,26 @@ const globe3D = new Satellite3DController("map3d", {
     const normBearing = ((bearing % 360) + 360) % 360;
     el.bearingReadout.textContent = `${normBearing}°`;
     el.compassArrow.style.transform = `rotate(${-bearing}deg)`;
+    if (state.flightHudOpen) {
+      updateFlightHudReadouts({ altMeters, pitch, lat, lng, speedKmh: state.flightRunning ? undefined : 0 });
+    }
   },
   onOrbitChange: (running) => {
     el.btnOrbit.classList.toggle("active", running);
     el.btnOrbit.textContent = running ? "Dừng" : "Orbit";
+  },
+  onFlightStateChange: (running) => {
+    state.flightRunning = running;
+    el.flightReticle?.classList.toggle("hidden", !running);
+    if (el.btnFlPlayToggle) {
+      el.btnFlPlayToggle.textContent = running ? "⏸ Tạm dừng" : "▶ Bắt đầu bay";
+      el.btnFlPlayToggle.classList.toggle("danger", running);
+      el.btnFlPlayToggle.classList.toggle("ok-btn", !running);
+    }
+    if (!running && el.flSpeedVal) el.flSpeedVal.textContent = "0 km/h";
+  },
+  onFlightTelemetry: (info) => {
+    updateFlightHudReadouts(info);
   },
   onUserInteract: () => { if (state.routeFlyActive) stopRouteFly3D(true); },
   onMapClick: ({ lat, lng }) => {
@@ -2414,6 +2453,7 @@ function toggle3D(force, silent = false) {
       if (!silent) showToast("3D Lai: Ảnh Vệ tinh + Khối nhà 3D · Kéo ☀️ đổi ánh sáng Ngày/Đêm");
     } else { state.cssTiltFallback = true; el.map.classList.add("css-tilt-3d"); if (!silent) showToast("Chế độ 3D Nghiêng"); }
   } else {
+    closeFlightSimHud(false);
     stopRouteFly3D(false);
     state.is3D = false; el.btn3D.classList.remove("active"); el.app.classList.remove("mode-3d"); el.controls3D.classList.add("hidden");
     if (state.cssTiltFallback) { el.map.classList.remove("css-tilt-3d"); state.cssTiltFallback = false; }
@@ -3226,6 +3266,103 @@ function openStreetViewAt(lat, lng, label = "") {
   }
 }
 
+const FLIGHT_ALT_MIN = 80;
+const FLIGHT_ALT_MAX = 15000;
+
+function altToLogSlider(altM) {
+  const clamped = Math.max(FLIGHT_ALT_MIN, Math.min(FLIGHT_ALT_MAX, Number(altM) || 350));
+  const ratio = Math.log(clamped / FLIGHT_ALT_MIN) / Math.log(FLIGHT_ALT_MAX / FLIGHT_ALT_MIN);
+  return Math.round(ratio * 100);
+}
+
+function logSliderToAlt(val) {
+  const ratio = Math.max(0, Math.min(100, Number(val) || 0)) / 100;
+  return Math.round(FLIGHT_ALT_MIN * Math.pow(FLIGHT_ALT_MAX / FLIGHT_ALT_MIN, ratio));
+}
+
+function formatFlightAlt(m) {
+  if (!Number.isFinite(m)) return "350 m";
+  return m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 1 : 2)} km` : `${Math.round(m)} m`;
+}
+
+function updateFlightHudReadouts({ altMeters, pitch, speedKmh, lat, lng, waypointName } = {}) {
+  if (Number.isFinite(altMeters)) {
+    state.flightAltMeters = Math.round(altMeters);
+    if (el.flAltVal) el.flAltVal.textContent = formatFlightAlt(altMeters);
+    if (el.flAltSlider && document.activeElement !== el.flAltSlider) {
+      el.flAltSlider.value = String(altToLogSlider(altMeters));
+    }
+    document.querySelectorAll("[data-fl-alt]").forEach((btn) => {
+      const target = Number(btn.dataset.flAlt);
+      const near = Math.abs(altMeters - target) / target < 0.22;
+      btn.classList.toggle("active", near);
+    });
+  }
+  if (Number.isFinite(pitch)) {
+    state.flightPitch = Math.round(pitch);
+    if (el.flPitchVal) el.flPitchVal.textContent = `${state.flightPitch}°`;
+    document.querySelectorAll("[data-fl-pitch]").forEach((btn) => {
+      btn.classList.toggle("active", Math.abs(state.flightPitch - Number(btn.dataset.flPitch)) <= 8);
+    });
+  }
+  if (Number.isFinite(speedKmh) && el.flSpeedVal) {
+    el.flSpeedVal.textContent = `${speedKmh} km/h`;
+  }
+  if (Number.isFinite(lat) && Number.isFinite(lng) && el.flUnitName) {
+    const unit = findMergedUnitAt(lat, lng);
+    el.flUnitName.textContent = waypointName
+      ? `${unit ? unit.name : "Cà Mau"} → ${waypointName}`
+      : unit ? unit.name : "Vùng biển Tỉnh Cà Mau";
+  }
+}
+
+function openFlightSimHud({ autoPlay = true, altMeters = 350, pitch = 28 } = {}) {
+  closePanels();
+  closeStreetView();
+  closeAreaHighlights();
+  el.detailCard.classList.add("hidden");
+
+  if (!state.is3D) {
+    toggle3D(true, true);
+  }
+  if (state.cssTiltFallback) {
+    showToast("Thiết bị không hỗ trợ WebGL 3D — đang dùng chế độ nghiêng cơ bản");
+    return;
+  }
+
+  state.flightHudOpen = true;
+  el.flightHud?.classList.remove("hidden");
+  el.btnFlightSim?.classList.add("active");
+  el.app.classList.add("flight-sim-open");
+
+  globe3D.setCameraView({ altMeters, pitch, duration: 680 });
+  const c = globe3D.getCenter() || getCurrentCenter();
+  updateFlightHudReadouts({ altMeters, pitch, speedKmh: 0, lat: c.lat, lng: c.lng });
+
+  if (autoPlay) {
+    setTimeout(() => {
+      if (!state.flightHudOpen || !state.is3D) return;
+      globe3D.startFlightSim({
+        mode: state.flightMode,
+        speedMult: state.flightSpeedMult,
+        tourPoints: LANDMARKS.slice(1)
+      });
+    }, 620);
+  }
+  showToast("🚁 Đã bật Bay Giả Lập Độ Cao 3D nhìn từ trên xuống · Chỉnh độ cao 80m–15km trực tiếp!", 3200);
+}
+
+function closeFlightSimHud(notify = true) {
+  globe3D.stopFlightSim(true);
+  state.flightHudOpen = false;
+  state.flightRunning = false;
+  el.flightHud?.classList.add("hidden");
+  el.flightReticle?.classList.add("hidden");
+  el.btnFlightSim?.classList.remove("active");
+  el.app.classList.remove("flight-sim-open");
+  if (notify) showToast("Đã thoát chế độ Bay Giả Lập 3D");
+}
+
 function closeStreetView() {
   if (!state.svActive) return;
   state.svActive = false;
@@ -3760,6 +3897,11 @@ async function handleVoiceTranscript(transcript, mode = "global") {
     return;
   }
   if (cmd.action === "toggle3d") { toggle3D(cmd.value); return; }
+  if (cmd.action === "flight") {
+    if (cmd.value) openFlightSimHud({ autoPlay: true, altMeters: 350, pitch: 28 });
+    else closeFlightSimHud(true);
+    return;
+  }
   if (cmd.action === "streetview") {
     if (cmd.value) {
       const c = currentDetailPlace || getCurrentCenter();
@@ -4680,6 +4822,73 @@ function bindEvents() {
       : getCurrentCenter();
     openStreetViewAt(target.lat, target.lng, target.name || "");
   });
+  el.btnFlightSim?.addEventListener("click", () => {
+    if (state.flightHudOpen) closeFlightSimHud(true);
+    else openFlightSimHud({ autoPlay: true, altMeters: state.flightAltMeters || 350, pitch: state.flightPitch ?? 28 });
+  });
+  el.btnOpenFlightFrom3D?.addEventListener("click", () => {
+    if (state.flightHudOpen) closeFlightSimHud(true);
+    else openFlightSimHud({ autoPlay: false, altMeters: globe3D.getAltitudeMeters(), pitch: 28 });
+  });
+  el.btnCloseFlight?.addEventListener("click", () => closeFlightSimHud(true));
+  document.querySelectorAll("[data-fl-alt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const alt = Number(btn.dataset.flAlt);
+      globe3D.setAltitudeMeters(alt, { duration: 550 });
+      updateFlightHudReadouts({ altMeters: alt });
+    });
+  });
+  el.flAltSlider?.addEventListener("input", () => {
+    const alt = logSliderToAlt(el.flAltSlider.value);
+    globe3D.setAltitudeMeters(alt, { instant: true });
+    if (el.flAltVal) el.flAltVal.textContent = formatFlightAlt(alt);
+  });
+  el.btnFlAltDown?.addEventListener("click", () => {
+    const next = Math.max(FLIGHT_ALT_MIN, Math.round((globe3D.getAltitudeMeters() || 350) * 0.65));
+    globe3D.setAltitudeMeters(next, { duration: 380 });
+    updateFlightHudReadouts({ altMeters: next });
+  });
+  el.btnFlAltUp?.addEventListener("click", () => {
+    const next = Math.min(FLIGHT_ALT_MAX, Math.round((globe3D.getAltitudeMeters() || 350) * 1.55));
+    globe3D.setAltitudeMeters(next, { duration: 380 });
+    updateFlightHudReadouts({ altMeters: next });
+  });
+  document.querySelectorAll("[data-fl-pitch]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pitch = Number(btn.dataset.flPitch);
+      globe3D.setCameraView({ pitch, duration: 480 });
+      updateFlightHudReadouts({ pitch });
+    });
+  });
+  document.querySelectorAll("[data-fl-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.flMode;
+      state.flightMode = mode;
+      document.querySelectorAll("[data-fl-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      globe3D.setFlightMode(mode, LANDMARKS.slice(1));
+      if (!state.flightRunning) {
+        globe3D.startFlightSim({ mode, speedMult: state.flightSpeedMult, tourPoints: LANDMARKS.slice(1) });
+      }
+      showToast(mode === "glide" ? "✈️ Bay lướt thẳng tự do" : mode === "scan" ? "🛸 Bay quét tròn khảo sát khu vực từ trên cao" : "🗺️ Bay xuyên Cà Mau đa độ cao tự động");
+    });
+  });
+  el.btnFlPlayToggle?.addEventListener("click", () => {
+    if (state.flightRunning) {
+      globe3D.stopFlightSim(true);
+    } else {
+      globe3D.startFlightSim({ mode: state.flightMode, speedMult: state.flightSpeedMult, tourPoints: LANDMARKS.slice(1) });
+    }
+  });
+  el.btnFlSteerLeft?.addEventListener("click", () => globe3D.steerFlight(-30));
+  el.btnFlSteerRight?.addEventListener("click", () => globe3D.steerFlight(30));
+  el.btnFlNorth?.addEventListener("click", () => globe3D.resetNorth());
+  el.btnFlSpeed?.addEventListener("click", () => {
+    const steps = [0.5, 1, 2, 4];
+    const next = steps[(steps.indexOf(state.flightSpeedMult) + 1) % steps.length];
+    state.flightSpeedMult = next;
+    globe3D.setFlightSpeed(next);
+    el.btnFlSpeed.textContent = `⚡ ${next}x`;
+  });
   el.btnDetailStreetView?.addEventListener("click", () => {
     if (!currentDetailPlace) return;
     openStreetViewAt(currentDetailPlace.lat, currentDetailPlace.lng, currentDetailPlace.name);
@@ -4708,6 +4917,7 @@ function bindEvents() {
     if (["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
     if (ev.key === "Escape") {
       closePanels(); closePinModal(); closeMapActionSheet(); stopPickOnMapForCrm(); stopZoneDrawing(); closeAreaHighlights(); closeStreetView();
+      if (state.flightHudOpen) closeFlightSimHud(false);
       el.shapeModal.classList.add("hidden"); el.checkinModal.classList.add("hidden");
       el.zoneModal.classList.add("hidden"); el.pinLockModal.classList.add("hidden"); el.photoViewerModal.classList.add("hidden");
       if (state.cleanView) toggleCleanView(false);

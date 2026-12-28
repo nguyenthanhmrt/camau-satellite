@@ -13,10 +13,10 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <title>Cà Mau Satellite Pro v13 — Bản Đồ Vệ Tinh Thông Minh, Du Lịch & Công Trình Cà Mau</title>
+  <title>Cà Mau Satellite Pro v14 — Bay Giả Lập Độ Cao 3D, Xem Phố & 64 Xã/Phường Cà Mau</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=133" />
+  <link rel="stylesheet" href="css/style.css?v=140" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -130,7 +130,7 @@
         <button id="btnWeather" class="omni-weather-btn" type="button" title="Xem thời tiết 24h & thông tin Tỉnh Cà Mau">
           <span class="live-dot" aria-hidden="true"></span>
           <div class="omni-brand-col">
-            <span class="omni-title">Cà Mau <span class="ver-tag">v13</span></span>
+            <span class="omni-title">Cà Mau <span class="ver-tag">v14</span></span>
             <span id="weatherLine" class="omni-sub">Vệ tinh HD…</span>
           </div>
         </button>
@@ -156,6 +156,7 @@
 
       <div class="quick-tools-row" id="quickToolsRow">
         <button id="btnQuickGps" class="tool-chip gps-chip" type="button" title="Lấy vị trí hiện tại của bạn (GPS trực tiếp)">📍 Vị trí tôi</button>
+        <button id="btnFlightSim" class="tool-chip flight-chip" type="button" title="Bay giả lập độ cao 3D nhìn từ trên xuống (Flycam)">🚁 Bay 3D</button>
         <button id="btnNav" class="tool-chip nav-chip" type="button">🧭 Chỉ đường</button>
         <button id="btnPoi" class="tool-chip" type="button">🏪 21 Hạng mục<span id="poiCountBadge"></span></button>
         <button id="btnCivic" class="tool-chip civic-chip" type="button">🏛 Cơ quan<span id="civicCountBadge"></span></button>
@@ -445,7 +446,10 @@
           <button type="button" class="seg-btn active" data-3d-style="hybrid3d">3D Lai</button>
           <button type="button" class="seg-btn" data-3d-style="buildings">Khối nhà</button>
         </div>
-        <button id="btnOrbit" class="mini-btn" type="button" title="Tự xoay 360°">Orbit</button>
+        <div class="inline-links">
+          <button id="btnOpenFlightFrom3D" class="mini-btn flight-mini" type="button" title="Mở chế độ Bay giả lập độ cao 3D nhìn từ trên xuống">🚁 Bay độ cao</button>
+          <button id="btnOrbit" class="mini-btn" type="button" title="Tự xoay 360°">Orbit</button>
+        </div>
       </div>
       <div class="hud-3d-row">
         <button id="btnCompass" class="compass-btn" type="button" title="Đặt lại hướng Bắc">
@@ -907,11 +911,69 @@
       </div>
     </section>
 
+    <!-- Tâm ngắm Flycam tinh tế khi đang Bay Giả Lập Độ Cao 3D -->
+    <div id="flightReticle" class="flight-reticle hidden" aria-hidden="true">
+      <span class="reticle-corner tl"></span>
+      <span class="reticle-corner tr"></span>
+      <span class="reticle-corner bl"></span>
+      <span class="reticle-corner br"></span>
+      <span class="reticle-center"></span>
+    </div>
+
+    <!-- Buồng Lái Bay Giả Lập Độ Cao 3D Nhìn Từ Trên Xuống (v14) -->
+    <section id="flightHud" class="flight-hud hidden" aria-label="Buồng lái bay giả lập độ cao 3D">
+      <div class="fl-top-bar">
+        <div class="fl-telemetry-row">
+          <div class="fl-metric"><span>ĐỘ CAO</span><strong id="flAltVal">350 m</strong></div>
+          <div class="fl-metric"><span>GÓC NHÌN</span><strong id="flPitchVal">28°</strong></div>
+          <div class="fl-metric"><span>TỐC ĐỘ</span><strong id="flSpeedVal">0 km/h</strong></div>
+          <div class="fl-metric fl-zone"><span>ĐANG BAY QUA</span><strong id="flUnitName">Phường Tân Thành</strong></div>
+        </div>
+        <button id="btnCloseFlight" type="button" class="ghost-icon sm" aria-label="Đóng chế độ bay" title="Thoát chế độ bay giả lập">✕</button>
+      </div>
+
+      <div class="fl-alt-row">
+        <div class="fl-alt-presets" role="group" aria-label="Chọn nhanh độ cao bay">
+          <button type="button" class="fl-pill" data-fl-alt="120">120m</button>
+          <button type="button" class="fl-pill active" data-fl-alt="350">350m</button>
+          <button type="button" class="fl-pill" data-fl-alt="800">800m</button>
+          <button type="button" class="fl-pill" data-fl-alt="2500">2.5km</button>
+          <button type="button" class="fl-pill" data-fl-alt="8000">8km</button>
+        </div>
+        <div class="fl-slider-wrap">
+          <button id="btnFlAltDown" type="button" class="fl-step-btn" title="Hạ độ cao">▼</button>
+          <input id="flAltSlider" type="range" min="0" max="100" value="32" aria-label="Thanh chỉnh độ cao bay" />
+          <button id="btnFlAltUp" type="button" class="fl-step-btn" title="Nâng độ cao">▲</button>
+        </div>
+      </div>
+
+      <div class="fl-cam-row">
+        <div class="fl-btn-group" role="group" aria-label="Góc nhìn từ trên xuống">
+          <button type="button" class="fl-pill" data-fl-pitch="0" title="Nhìn thẳng đứng 90° từ trên xuống">⬇ 0° Đỉnh</button>
+          <button type="button" class="fl-pill active" data-fl-pitch="28" title="Góc Flycam nhìn từ trên xuống">🚁 28° Trên xuống</button>
+          <button type="button" class="fl-pill" data-fl-pitch="56" title="Góc 3D nghiêng sâu">🦅 56° 3D</button>
+        </div>
+        <div class="fl-btn-group" role="group" aria-label="Chế độ quỹ đạo bay">
+          <button type="button" class="fl-pill active" data-fl-mode="glide">✈️ Lướt</button>
+          <button type="button" class="fl-pill" data-fl-mode="scan">🛸 Quét vùng</button>
+          <button type="button" class="fl-pill" data-fl-mode="tour">🗺️ Xuyên CM</button>
+        </div>
+      </div>
+
+      <div class="fl-ctrl-row">
+        <button id="btnFlPlayToggle" type="button" class="mini-btn ok-btn fl-play-btn">▶ Bắt đầu bay</button>
+        <button id="btnFlSteerLeft" type="button" class="mini-btn" title="Xoay hướng bay sang trái">↺ Trái</button>
+        <button id="btnFlSteerRight" type="button" class="mini-btn" title="Xoay hướng bay sang phải">↻ Phải</button>
+        <button id="btnFlSpeed" type="button" class="mini-btn accent" title="Đổi tốc độ bay">⚡ 1x</button>
+        <button id="btnFlNorth" type="button" class="mini-btn" title="Xoay về hướng Bắc">🧭 Bắc</button>
+      </div>
+    </section>
+
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script type="module" src="js/app.js?v=133"></script>
+  <script type="module" src="js/app.js?v=140"></script>
 </body>
 </html>

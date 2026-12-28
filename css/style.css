@@ -1614,6 +1614,221 @@ html, body {
   color: #ffffff;
 }
 
+/* =========================================================
+   BUỒNG LÁI BAY GIẢ LẬP ĐỘ CAO 3D NHÌN TỪ TRÊN XUỐNG (v14.0)
+   ========================================================= */
+.tool-chip.flight-chip {
+  border-color: rgba(168, 85, 247, 0.5);
+  background: rgba(147, 51, 234, 0.2);
+  color: #e9d5ff;
+}
+.tool-chip.flight-chip.active {
+  background: linear-gradient(135deg, #7c3aed, #a855f7);
+  border-color: #d8b4fe;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.55);
+}
+.mini-btn.flight-mini {
+  border-color: rgba(168, 85, 247, 0.52);
+  background: rgba(147, 51, 234, 0.22);
+  color: #e9d5ff;
+}
+.app-shell.flight-sim-open .bottom-dock,
+.app-shell.flight-sim-open #controls3D {
+  display: none !important;
+}
+
+.flight-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 96px;
+  height: 96px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 16;
+  opacity: 0.72;
+}
+.reticle-corner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: rgba(56, 189, 248, 0.85);
+  border-style: solid;
+}
+.reticle-corner.tl { top: 0; left: 0; border-width: 2px 0 0 2px; border-top-left-radius: 5px; }
+.reticle-corner.tr { top: 0; right: 0; border-width: 2px 2px 0 0; border-top-right-radius: 5px; }
+.reticle-corner.bl { bottom: 0; left: 0; border-width: 0 0 2px 2px; border-bottom-left-radius: 5px; }
+.reticle-corner.br { bottom: 0; right: 0; border-width: 0 2px 2px 0; border-bottom-right-radius: 5px; }
+.reticle-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 1.5px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.35);
+}
+
+.flight-hud {
+  position: absolute;
+  left: var(--safe-left);
+  right: var(--safe-right);
+  bottom: calc(var(--safe-bottom) + 8px);
+  z-index: 36;
+  max-width: 540px;
+  margin: 0 auto;
+  background: var(--bg-glass-strong);
+  border: 1.5px solid rgba(168, 85, 247, 0.48);
+  border-radius: 18px;
+  padding: 9px 11px 10px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: slideUp 0.2s ease-out;
+}
+.fl-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fl-telemetry-row {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.fl-metric {
+  background: rgba(148, 197, 255, 0.08);
+  border: 1px solid rgba(148, 197, 255, 0.16);
+  border-radius: 10px;
+  padding: 4px 7px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fl-metric span {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-sub);
+}
+.fl-metric strong {
+  font-size: 12px;
+  color: #38bdf8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fl-metric.fl-zone strong {
+  color: #e9d5ff;
+  font-family: inherit;
+}
+.fl-alt-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fl-alt-presets,
+.fl-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.fl-pill {
+  border: 1px solid rgba(148, 197, 255, 0.22);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-main);
+  font-size: 11px;
+  font-weight: 700;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fl-pill.active {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  border-color: #7dd3fc;
+  color: #031525;
+}
+.fl-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fl-slider-wrap input[type="range"] {
+  flex: 1;
+  accent-color: #a855f7;
+  height: 22px;
+}
+.fl-step-btn {
+  width: 30px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid rgba(168, 85, 247, 0.42);
+  background: rgba(147, 51, 234, 0.16);
+  color: #e9d5ff;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.fl-cam-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fl-ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.fl-play-btn {
+  flex: 1;
+  min-width: 116px;
+  justify-content: center;
+}
+
+/* Light theme cho Buồng lái Bay 3D */
+.app-shell.theme-light .tool-chip.flight-chip,
+.app-shell.theme-light .mini-btn.flight-mini,
+.app-shell.theme-light .fl-step-btn {
+  background: rgba(124, 58, 237, 0.12);
+  border-color: rgba(124, 58, 237, 0.36);
+  color: #6d28d9;
+}
+.app-shell.theme-light .tool-chip.flight-chip.active { color: #ffffff; }
+.app-shell.theme-light .fl-metric {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.app-shell.theme-light .fl-metric strong { color: #0369a1; }
+.app-shell.theme-light .fl-metric.fl-zone strong { color: #6d28d9; }
+.app-shell.theme-light .fl-pill {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+}
+.app-shell.theme-light .fl-pill.active { color: #ffffff; }
+
+@media (max-width: 395px) {
+  .flight-hud { padding: 7px 8px 8px; gap: 6px; }
+  .fl-telemetry-row { grid-template-columns: repeat(2, 1fr); gap: 4px; }
+  .fl-pill { font-size: 10px; min-height: 26px; padding: 0 7px; }
+}
+
 /* Thiết bị dùng chuột (Desktop / Tablet bàn phím): Hover mượt & Scrollbar mảnh */
 @media (hover: hover) {
   .tool-chip:hover,

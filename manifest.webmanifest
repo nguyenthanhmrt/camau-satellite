@@ -1,7 +1,7 @@
 {
-  "name": "Cà Mau Satellite Pro v13 — Bản Đồ Vệ Tinh Thông Minh, Du Lịch & Công Trình Cà Mau",
+  "name": "Cà Mau Satellite Pro v14 — Bay Giả Lập Độ Cao 3D, Xem Phố & 64 Xã/Phường Cà Mau",
   "short_name": "Cà Mau Map",
-  "description": "Bấm khu vực xem ngay Du lịch & Công trình lớn gần đây bên dưới, giọng nói tiếng Việt, 21 hạng mục xếp Gần → Xa, 64 Xã/Phường & Chỉ đường.",
+  "description": "Bay giả lập độ cao 3D nhìn từ trên xuống (80m–15km), Xem Phố 360° trực tiếp 1 chạm, Định vị GPS live, 64 Xã/Phường đậm màu & Du lịch/Công trình lớn gần đây.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

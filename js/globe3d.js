@@ -102,6 +102,18 @@ export class Satellite3DController {
     this.orbiting = false;
     this.orbitRaf = null;
     this.lastFrameTime = 0;
+    this.flightActive = false;
+    this.flightRaf = null;
+    this.flightMode = "glide"; // glide | scan | tour
+    this.flightSpeedMult = 1;
+    this.flightTargetAlt = 350;
+    this.flightScanCenter = null;
+    this.flightScanAngle = 0;
+    this.flightTourPoints = [];
+    this.flightTourIdx = 0;
+    this.flightTourProgress = 0;
+    this.flightLastEmit = 0;
+    this.flightLastFrame = 0;
     this.markers = [];
     this.poiMarkers = [];
     this.crmMarkers = [];
@@ -109,6 +121,18 @@ export class Satellite3DController {
     this.pendingRouteLatLng = null;
     this.pendingUnitsGeoJson = null;
     this.units64Visible = false;
+  }
+
+  static altitudeFromZoom(zoom, lat = 9.1775) {
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    return Math.max(40, Math.round((156543.03392 * cosLat / Math.pow(2, zoom)) * 240));
+  }
+
+  static zoomFromAltitude(altMeters, lat = 9.1775) {
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    const clampedAlt = Math.max(60, Math.min(25000, Number(altMeters) || 350));
+    const z = Math.log2((156543.03392 * cosLat * 240) / clampedAlt);
+    return Math.max(9.2, Math.min(19.2, z));
   }
 
   _resolveStyle(mode) {
@@ -181,6 +205,7 @@ export class Satellite3DController {
 
   exit() {
     this.stopOrbit();
+    this.stopFlightSim(false);
     let state = null;
     if (this.map) {
       const c = this.map.getCenter();
@@ -474,8 +499,174 @@ export class Satellite3DController {
 
   zoomIn() { if (this.map) this.map.zoomIn({ duration: 280 }); }
   zoomOut() { if (this.map) this.map.zoomOut({ duration: 280 }); }
-  setPitch(deg) { if (this.map) this.map.setPitch(deg); }
+  setPitch(deg) { if (this.map) this.map.setPitch(Math.max(0, Math.min(68, deg))); }
   resetNorth() { if (this.map) this.map.easeTo({ bearing: 0, duration: 500 }); }
+
+  getAltitudeMeters() {
+    if (!this.map) return this.flightTargetAlt || 350;
+    const c = this.map.getCenter();
+    return Satellite3DController.altitudeFromZoom(this.map.getZoom(), c.lat);
+  }
+
+  setAltitudeMeters(altMeters, opts = {}) {
+    this.flightTargetAlt = Math.max(80, Math.min(15000, Math.round(altMeters)));
+    if (!this.map || !this.active) return;
+    const c = this.map.getCenter();
+    const targetZoom = Satellite3DController.zoomFromAltitude(this.flightTargetAlt, c.lat);
+    const easeOpts = { zoom: targetZoom, duration: opts.duration ?? 550, essential: true };
+    if (typeof opts.pitch === "number") easeOpts.pitch = Math.max(0, Math.min(68, opts.pitch));
+    if (typeof opts.bearing === "number") easeOpts.bearing = opts.bearing;
+    if (opts.instant) this.map.jumpTo(easeOpts);
+    else this.map.easeTo(easeOpts);
+  }
+
+  setCameraView({ pitch, altMeters, bearing, duration = 650 } = {}) {
+    if (!this.map || !this.active) return;
+    const c = this.map.getCenter();
+    const opts = { duration, essential: true };
+    if (typeof pitch === "number") opts.pitch = Math.max(0, Math.min(68, pitch));
+    if (typeof altMeters === "number") {
+      this.flightTargetAlt = Math.max(80, Math.min(15000, Math.round(altMeters)));
+      opts.zoom = Satellite3DController.zoomFromAltitude(this.flightTargetAlt, c.lat);
+    }
+    if (typeof bearing === "number") opts.bearing = bearing;
+    this.map.easeTo(opts);
+  }
+
+  steerFlight(deltaDeg) {
+    if (!this.map || !this.active) return;
+    const nextBearing = (this.map.getBearing() + deltaDeg + 360) % 360;
+    this.map.easeTo({ bearing: nextBearing, duration: 240, essential: true });
+  }
+
+  setFlightSpeed(mult) {
+    this.flightSpeedMult = Math.max(0.5, Math.min(4, Number(mult) || 1));
+  }
+
+  setFlightMode(mode, tourPoints = null) {
+    if (!["glide", "scan", "tour"].includes(mode)) return;
+    this.flightMode = mode;
+    if (tourPoints && tourPoints.length) this.flightTourPoints = tourPoints;
+    if (this.map && mode === "scan") {
+      const c = this.map.getCenter();
+      this.flightScanCenter = { lat: c.lat, lng: c.lng };
+      this.flightScanAngle = 0;
+    }
+    if (mode === "tour") {
+      this.flightTourProgress = 0;
+    }
+  }
+
+  startFlightSim(opts = {}) {
+    if (!this.map || !this.active) return false;
+    this.stopOrbit();
+    if (opts.mode) this.flightMode = opts.mode;
+    if (opts.tourPoints && opts.tourPoints.length) this.flightTourPoints = opts.tourPoints;
+    if (typeof opts.speedMult === "number") this.flightSpeedMult = opts.speedMult;
+
+    const c = this.map.getCenter();
+    if (typeof opts.altMeters === "number") {
+      this.flightTargetAlt = opts.altMeters;
+      this.setCameraView({ altMeters: opts.altMeters, pitch: opts.pitch, duration: 480 });
+    } else if (typeof opts.pitch === "number") {
+      this.map.easeTo({ pitch: opts.pitch, duration: 420 });
+    }
+    this.flightScanCenter = { lat: c.lat, lng: c.lng };
+    this.flightScanAngle = 0;
+    this.flightTourIdx = 0;
+    this.flightTourProgress = 0;
+    this.flightActive = true;
+    this.flightLastFrame = performance.now();
+    this.flightLastEmit = 0;
+
+    cancelAnimationFrame(this.flightRaf);
+    const tick = (now) => {
+      if (!this.flightActive || !this.map || !this.active) return;
+      const dt = Math.min(0.08, Math.max(0.004, (now - this.flightLastFrame) / 1000));
+      this.flightLastFrame = now;
+
+      const cur = this.map.getCenter();
+      const curZoom = this.map.getZoom();
+      const altM = Satellite3DController.altitudeFromZoom(curZoom, cur.lat);
+      const cosLat = Math.cos((cur.lat * Math.PI) / 180);
+      let speedMps = Math.max(12, altM * 0.085) * this.flightSpeedMult;
+      let wpName = "";
+
+      if (this.flightMode === "glide") {
+        const brgRad = (this.map.getBearing() * Math.PI) / 180;
+        const stepM = speedMps * dt;
+        const dLat = (stepM * Math.cos(brgRad)) / 111320;
+        const dLng = (stepM * Math.sin(brgRad)) / (111320 * cosLat);
+        const nextLat = Math.max(8.42, Math.min(9.62, cur.lat + dLat));
+        const nextLng = Math.max(104.66, Math.min(105.88, cur.lng + dLng));
+        if (nextLat === 8.42 || nextLat === 9.62 || nextLng === 104.66 || nextLng === 105.88) {
+          this.map.setBearing((this.map.getBearing() + 120) % 360);
+        }
+        this.map.setCenter([nextLng, nextLat]);
+      } else if (this.flightMode === "scan") {
+        const ctr = this.flightScanCenter || { lat: cur.lat, lng: cur.lng };
+        const radiusM = Math.max(180, Math.min(4500, altM * 0.55));
+        const omega = 0.28 * this.flightSpeedMult;
+        this.flightScanAngle = (this.flightScanAngle + omega * dt) % (Math.PI * 2);
+        const targetLat = ctr.lat + (radiusM * Math.cos(this.flightScanAngle)) / 111320;
+        const targetLng = ctr.lng + (radiusM * Math.sin(this.flightScanAngle)) / (111320 * cosLat);
+        const lookBearing = ((this.flightScanAngle * 180) / Math.PI + 270) % 360;
+        speedMps = radiusM * omega;
+        this.map.jumpTo({ center: [targetLng, targetLat], bearing: lookBearing });
+      } else if (this.flightMode === "tour" && this.flightTourPoints.length >= 2) {
+        const fromPt = this.flightTourPoints[this.flightTourIdx % this.flightTourPoints.length];
+        const toPt = this.flightTourPoints[(this.flightTourIdx + 1) % this.flightTourPoints.length];
+        wpName = toPt.shortName || toPt.name || "";
+        const dLatM = (toPt.lat - fromPt.lat) * 111320;
+        const dLngM = (toPt.lng - fromPt.lng) * 111320 * cosLat;
+        const segDistM = Math.max(300, Math.hypot(dLatM, dLngM));
+        const cruiseSpeedMps = Math.max(120, Math.min(2600, segDistM / 9)) * this.flightSpeedMult;
+        speedMps = cruiseSpeedMps;
+        this.flightTourProgress += (cruiseSpeedMps * dt) / segDistM;
+        if (this.flightTourProgress >= 1) {
+          this.flightTourProgress = 0;
+          this.flightTourIdx = (this.flightTourIdx + 1) % this.flightTourPoints.length;
+        }
+        const t = this.flightTourProgress;
+        const easeT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const curLat = fromPt.lat + (toPt.lat - fromPt.lat) * easeT;
+        const curLng = fromPt.lng + (toPt.lng - fromPt.lng) * easeT;
+        const desiredBrg = ((Math.atan2(dLngM, dLatM) * 180) / Math.PI + 360) % 360;
+        const baseAlt = Math.max(180, Math.min(1800, this.flightTargetAlt || 380));
+        const peakBoost = Math.min(6500, segDistM * 0.28);
+        const arcAlt = baseAlt + Math.sin(Math.PI * t) * peakBoost;
+        const arcZoom = Satellite3DController.zoomFromAltitude(arcAlt, curLat);
+        this.map.jumpTo({ center: [curLng, curLat], zoom: arcZoom, bearing: desiredBrg });
+      }
+
+      if (now - this.flightLastEmit > 90 && this.callbacks.onFlightTelemetry) {
+        this.flightLastEmit = now;
+        const cNow = this.map.getCenter();
+        this.callbacks.onFlightTelemetry({
+          running: true,
+          mode: this.flightMode,
+          altMeters: Satellite3DController.altitudeFromZoom(this.map.getZoom(), cNow.lat),
+          speedKmh: Math.round(speedMps * 3.6),
+          pitch: Math.round(this.map.getPitch()),
+          bearing: Math.round(((this.map.getBearing() % 360) + 360) % 360),
+          lat: cNow.lat,
+          lng: cNow.lng,
+          waypointName: wpName
+        });
+      }
+      this.flightRaf = requestAnimationFrame(tick);
+    };
+    this.flightRaf = requestAnimationFrame(tick);
+    if (this.callbacks.onFlightStateChange) this.callbacks.onFlightStateChange(true);
+    return true;
+  }
+
+  stopFlightSim(notify = true) {
+    if (!this.flightActive) return;
+    this.flightActive = false;
+    cancelAnimationFrame(this.flightRaf);
+    if (notify && this.callbacks.onFlightStateChange) this.callbacks.onFlightStateChange(false);
+  }
 
   getCenter() {
     if (!this.map) return null;
@@ -512,8 +703,10 @@ export class Satellite3DController {
   emitCamera() {
     if (!this.map || !this.callbacks.onCameraChange) return;
     const c = this.map.getCenter();
+    const z = this.map.getZoom();
     this.callbacks.onCameraChange({
-      lat: c.lat, lng: c.lng, zoom: Math.round(this.map.getZoom() + 1),
+      lat: c.lat, lng: c.lng, zoom: Math.round(z + 1),
+      altMeters: Satellite3DController.altitudeFromZoom(z, c.lat),
       pitch: Math.round(this.map.getPitch()), bearing: Math.round(this.map.getBearing())
     });
   }

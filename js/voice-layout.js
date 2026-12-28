@@ -13,7 +13,7 @@ export const LAYOUT_PRESETS = [
     id: "smart",
     label: "✨ Thông minh",
     desc: "Cân bằng tìm kiếm, 21 hạng mục & chỉ đường",
-    visibleTools: ["btnQuickGps", "btnNav", "btnPoi", "btnCivic", "btnWardBounds", "btnCrm", "btnRadar", "btnSwipe", "btnCorridors", "btnPinCenter", "btnShare", "btnCustomize"],
+    visibleTools: ["btnQuickGps", "btnFlightSim", "btnNav", "btnPoi", "btnCivic", "btnWardBounds", "btnCrm", "btnRadar", "btnSwipe", "btnCorridors", "btnPinCenter", "btnShare", "btnCustomize"],
     showBottomDock: true,
     showTelemetry: true,
     largeControls: false
@@ -40,6 +40,7 @@ export const LAYOUT_PRESETS = [
 
 export const QUICK_TOOL_DEFS = [
   { id: "btnQuickGps", label: "📍 Vị trí tôi" },
+  { id: "btnFlightSim", label: "🚁 Bay 3D" },
   { id: "btnNav", label: "🧭 Chỉ đường" },
   { id: "btnPoi", label: "🏪 21 Hạng mục" },
   { id: "btnCivic", label: "🏛 Cơ quan" },
@@ -73,10 +74,14 @@ export function loadLayoutPrefs() {
     if (!parsed.v133GpsReady && !visibleTools.includes("btnQuickGps")) {
       visibleTools.unshift("btnQuickGps");
     }
+    if (!parsed.v140FlightReady && !visibleTools.includes("btnFlightSim")) {
+      visibleTools.splice(Math.min(1, visibleTools.length), 0, "btnFlightSim");
+    }
     return {
       ...DEFAULT_LAYOUT_PREFS,
       ...parsed,
       v133GpsReady: true,
+      v140FlightReady: true,
       visibleTools
     };
   } catch {
@@ -103,6 +108,8 @@ export function parseVoiceCommandVi(transcript) {
   }
 
   // 2. Lệnh bật/tắt nhanh chế độ 3D, Radar, 64 xã phường, Cơ quan (hỗ trợ từ đệm tự nhiên: "bật bản đồ 3D", "bật lớp Công an"...)
+  if (/^(bat|mo|xem)?\s*(?:che do\s+)?(bay gia lap|bay 3d|bay do cao|flycam|bay tu tren xuong)\b/.test(norm)) return { action: "flight", value: true, raw };
+  if (/^(tat|dong|dung|thoat)\s+(bay|bay 3d|bay gia lap|flycam)\b/.test(norm)) return { action: "flight", value: false, raw };
   if (/^(bat|mo|xem)\s+(?:(?:ban do|che do|lop|goc nhin)\s+)?3d\b/.test(norm)) return { action: "toggle3d", value: true, raw };
   if (/^(tat|dong|an|thoat)\s+(?:(?:ban do|che do|lop|goc nhin)\s+)?3d\b/.test(norm)) return { action: "toggle3d", value: false, raw };
   if (/^(bat|mo|xem)?\s*(?:che do\s+)?(xem pho|duong pho|street view|streetview)\b/.test(norm)) return { action: "streetview", value: true, raw };
