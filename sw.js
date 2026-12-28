@@ -1,4 +1,4 @@
-const CACHE_NAME = "camau-sat-v125";
+const CACHE_NAME = "camau-sat-v126";
 const TILE_CACHE_NAME = "camau-sat-tiles-v6";
 const SHELL_ASSETS = [
   "./",
@@ -18,7 +18,8 @@ const SHELL_ASSETS = [
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
-  "./icons/icon-192.png"
+  "./icons/icon-192.png",
+  "./icons/icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {

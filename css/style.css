@@ -874,8 +874,8 @@ html, body {
   .ctrl-btn { width: 36px; height: 36px; font-size: 17px; }
 }
 
-/* 2. Điện thoại xoay ngang — Landscape (chiều cao ngắn <= 520px) */
-@media (max-height: 520px) {
+/* 2. Điện thoại xoay ngang — Landscape (chỉ kích hoạt khi ngang thật sự, tránh co hẹp khi bàn phím ảo mở) */
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 500px) {
   .top-hud { gap: 4px; }
   .omni-bar { min-height: 40px; padding: 2px 5px 2px 7px; }
   .omni-act-btn { width: 32px; height: 32px; }

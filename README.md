@@ -1,8 +1,10 @@
-# Cà Mau Satellite Pro v8 — Chuẩn Dữ Liệu Hành Chính Sau Sáp Nhập (01/07/2025)
+# Cà Mau Satellite Pro v12.6 — Bản Đồ Vệ Tinh 2D/3D, Giọng Nói & 64 Xã/Phường Cà Mau
 
-Ứng dụng Web & PWA Bản đồ Vệ tinh 2D/3D **Tỉnh Cà Mau mới** (hợp nhất Cà Mau & Bạc Liêu theo NQ 202/2025/QH15 & NQ 1655/NQ-UBTVQH15: 7.942,39 km², 09 phường & 55 xã, bỏ cấp huyện) tích hợp **Chỉ đường Dẫn đường trực tiếp**, **Lớp Cơ quan Công an/UBND mới** & **CRM Thị trường**:
+Ứng dụng Web & PWA Bản đồ Vệ tinh 2D/3D **Tỉnh Cà Mau mới** (sau sáp nhập Cà Mau & Bạc Liêu từ 01/07/2025 theo NQ 202/2025/QH15 & NQ 1655/NQ-UBTVQH15: **7.942,39 km²**, **2.606.672 dân**, **64 đơn vị hành chính cấp xã** gồm 09 phường & 55 xã, bỏ cấp huyện).
+
 - **Link trực tiếp:** https://nguyenthanhmrt.github.io/camau-satellite/
-- **Ranh giới 09 Phường mới (2025):** Lớp ranh giới hành chính thực tế từ OSM 2025 cho đủ 9 phường (`An Xuyên`, `Tân Thành`, `Lý Văn Lâm`, `Hòa Thành`, `Bạc Liêu`, `Vĩnh Trạch`, `Hiệp Thành`, `Giá Rai`, `Láng Tròn`), tra cứu ngược cả tên phường/xã cũ đã sáp nhập.
-- **Lớp Cơ quan Sau Sáp Nhập (01/07/2025):** Cập nhật trụ sở UBND & TTPVHCC mới, Công an tỉnh & Công an 09 phường mới (kèm SĐT/Hotline chính thức từ `camau.gov.vn`), TAND/VKSND/Kho bạc/Thuế Tỉnh Cà Mau, các Sở 2 cơ sở (Cà Mau & Bạc Liêu) và Bệnh viện tuyến tỉnh.
-- **Chỉ đường & Dẫn đường Trực tiếp (Google Maps-style):** Lộ trình thực tế Xe máy/Ô tô/Đi bộ (OSRM), 2–3 tuyến thay thế, đọc giọng nói tiếng Việt (`vi-VN`), GPS Live & Chạy thử tự động tái định tuyến.
-- **CRM Thị trường & GIS 3D:** Đồng bộ 2 chiều Google Sheets, Ảnh Check-in Watermark GPS (IndexedDB), Khoanh địa bàn & Vùng phủ 5/10/15 phút, 3D Lai + Ánh sáng Mặt trời, Khóa PIN 4 số, Báo cáo In/PDF & Đệm Offline.
+- **Ranh giới 64 Xã/Phường (2D & WebGL 3D):** Đủ 64 đa giác hành chính độ nét cao từ OSM, tra cứu ngược tên xã/phường cũ trước sáp nhập và định danh xã/phường offline `<0.2ms` khi nhấn giữ bản đồ.
+- **Lớp Cơ quan Sau Sáp Nhập (57 trụ sở chuẩn 100% Point-in-Polygon):** Công an tỉnh & Công an 09 phường mới (kèm SĐT/Hotline `camau.gov.vn`), UBND & TTPVHCC mới, các Sở 2 cơ sở, Tòa án/VKS/Thuế/Kho bạc và Bệnh viện tuyến tỉnh.
+- **21 Hạng mục Địa điểm Thông minh & Xếp Gần → Xa:** Tự động bật 5 nhóm tiện ích gần nhất khi khởi động, gom cụm thông minh, nút *Quét khu vực này*, tìm kiếm linh hoạt không dấu (Cafe, Quán ăn, Tạp hóa, Nhà thuốc, Cây xăng, ATM, Khách sạn, Chùa/Nhà thờ, Sửa xe...) luôn ưu tiên xếp **Gần → Xa** theo GPS thực.
+- **Smart Omni-Bar, Giọng nói Tiếng Việt & Bố cục Đa Thiết Bị:** Thanh tìm kiếm nổi kèm Micro `vi-VN` (ra lệnh *Chỉ đường đi...*, *Bật/Tắt bản đồ 3D*, *Bật lớp Công an*, *Bật/Tắt 64 xã phường*, *Vị trí của tôi*...), 3 giao diện (*Kính Tối / Sáng Hiện Đại / OLED*), 3 bố cục (*Thông minh / Lái xe / Thị trường CRM*), tương thích hoàn hảo từ điện thoại màn nhỏ, ngang, máy tính bảng đến màn hình rộng Desktop.
+- **Chỉ đường & Dẫn đường Trực tiếp + CRM Thị trường:** Lộ trình Xe máy/Ô tô/Đi bộ (OSRM), đọc giọng nói tiếng Việt, GPS Live, đồng bộ 2 chiều Google Sheets, Ảnh Check-in Watermark GPS (IndexedDB), Khoanh địa bàn & Vùng phủ 5/10/15 phút, Khóa PIN 4 số, Báo cáo In/PDF & PWA Offline.

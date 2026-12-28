@@ -96,17 +96,18 @@ export function parseVoiceCommandVi(transcript) {
     return { action: "navigate", query: navMatch[1].trim(), raw };
   }
 
-  // 2. Lệnh bật/tắt nhanh chế độ 3D, Radar, 64 xã phường, Cơ quan
-  if (/^(bat|mo)\s+3d$/.test(norm)) return { action: "toggle3d", value: true, raw };
-  if (/^(tat|dong)\s+3d$/.test(norm)) return { action: "toggle3d", value: false, raw };
-  if (/^(bat|mo|xem)\s+(radar|mua|radar mua)/.test(norm)) return { action: "radar", value: true, raw };
-  if (/^(tat|dong)\s+(radar|mua)/.test(norm)) return { action: "radar", value: false, raw };
-  if (/^(bat|mo|xem)\s+(64|ranh gioi|xa phuong|phuong xa)/.test(norm)) return { action: "wards", value: true, raw };
-  if (/^(bat|mo|xem)\s+(cong an|ubnd|co quan|benh vien)/.test(norm)) {
+  // 2. Lệnh bật/tắt nhanh chế độ 3D, Radar, 64 xã phường, Cơ quan (hỗ trợ từ đệm tự nhiên: "bật bản đồ 3D", "bật lớp Công an"...)
+  if (/^(bat|mo|xem)\s+(?:(?:ban do|che do|lop|goc nhin)\s+)?3d\b/.test(norm)) return { action: "toggle3d", value: true, raw };
+  if (/^(tat|dong|an|thoat)\s+(?:(?:ban do|che do|lop|goc nhin)\s+)?3d\b/.test(norm)) return { action: "toggle3d", value: false, raw };
+  if (/^(bat|mo|xem)\s+(?:(?:lop|ban do)\s+)?(radar|mua|radar mua)/.test(norm)) return { action: "radar", value: true, raw };
+  if (/^(tat|dong|an)\s+(?:(?:lop|ban do)\s+)?(radar|mua)/.test(norm)) return { action: "radar", value: false, raw };
+  if (/^(bat|mo|xem)\s+(?:(?:lop|ban do)\s+)?(64|ranh gioi|xa phuong|phuong xa)/.test(norm)) return { action: "wards", value: true, raw };
+  if (/^(tat|dong|an)\s+(?:(?:lop|ban do)\s+)?(64|ranh gioi|xa phuong|phuong xa)/.test(norm)) return { action: "wards", value: false, raw };
+  if (/^(bat|mo|xem)\s+(?:(?:lop|ban do)\s+)?(cong an|ubnd|co quan|benh vien)/.test(norm)) {
     const group = norm.includes("cong an") ? "police" : norm.includes("ubnd") ? "ubnd" : norm.includes("benh vien") ? "health" : "all";
     return { action: "civic", group, raw };
   }
-  if (/^(vi tri cua toi|dinh vi|toi o dau|gps)$/.test(norm)) return { action: "gps", raw };
+  if (/^(vi tri cua toi|vi tri hien tai|dinh vi|toi o dau|gps)$/.test(norm)) return { action: "gps", raw };
 
   // 3. Mặc định: Tìm kiếm thông minh (có hỗ trợ tự bật lớp hạng mục & xếp Gần -> Xa)
   return { action: "search", query: raw, raw };
